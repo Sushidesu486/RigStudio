@@ -31,3 +31,4 @@ def test_demo_post_processor_payload(tmp_path: Path):
     assert len(result.streamlines.lines) == 150
     assert result.summary.cpu_max_c > result.summary.cpu_avg_c
     assert len(result.streamlines.lines[0][0]) == 4
+    assert len(result.streamlines.isosurfaces) == 3
