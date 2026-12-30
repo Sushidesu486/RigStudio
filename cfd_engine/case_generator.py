@@ -22,6 +22,8 @@ class CaseGenerator:
         self._write(case / "system/snappyHexMeshDict", _snappy(manifest, self.request))
         self._write(case / "constant/fvOptions", _fv_options(self.request, manifest))
         self._write(case / "system/controlDict", _control_dict(self.request))
+        self._write(case / "system/fvSchemes", _fv_schemes())
+        self._write(case / "system/fvSolution", _fv_solution())
         self._write(case / "constant/thermophysicalProperties", _thermo())
         self._write(case / "constant/turbulenceProperties", _turbulence())
         self._write(case / "0/U", _u_field())
@@ -48,7 +50,11 @@ def _block_mesh(r: SimulationRequest) -> str:
 
 def _snappy(manifest: GeometryManifest, r: SimulationRequest) -> str:
     geometry = "\n".join(f'''    {p.name} {{ type triSurfaceMesh; name {p.name}; }}''' for p in manifest.parts)
-    refinement = "\n".join(f"        {p.name} {{ level ({r.refinement_level} {r.refinement_level}); }}" for p in manifest.parts if "heat" in p.name or "fan" in p.name or "heatsink" in p.name)
+    refinement = "\n".join(
+        f"        {p.name} {{ mode inside; levels ((1E15 {r.refinement_level})); cellZone {p.name}; cellZoneInside inside; }}"
+        for p in manifest.parts
+        if "heat" in p.name or "fan" in p.name or "heatsink" in p.name
+    )
     surfaces = "\n".join(f"        {p.name} {{ level ({r.refinement_level} {r.refinement_level}); patchInfo {{ type wall; }} }}" for p in manifest.parts)
     return _header("snappyHexMeshDict") + f'''castellatedMesh true;\nsnap true;\naddLayers false;\ngeometry\n{{\n{geometry}\n}}\ncastellatedMeshControls\n{{\n    maxLocalCells 200000; maxGlobalCells 1000000; minRefinementCells 10;\n    nCellsBetweenLevels 3; resolveFeatureAngle 30;\n    refinementSurfaces\n    {{\n{surfaces}\n    }}\n    refinementRegions\n    {{\n{refinement}\n    }}\n    locationInMesh (0.01 0.01 0.01);\n    allowFreeStandingZoneFaces true;\n}}\nsnapControls {{ nSmoothPatch 3; tolerance 2.0; nSolveIter 30; nRelaxIter 5; }}\nmergeTolerance 1e-6;\n'''
 
@@ -97,3 +103,51 @@ def _omega_field() -> str:
 
 def _nut_field() -> str:
     return _header("nut", "volScalarField") + '''dimensions [0 2 -1 0 0 0 0]; internalField uniform 0; boundaryField { enclosure { type nutkWallFunction; value uniform 0; } }\n'''
+
+
+def _fv_schemes() -> str:
+    return _header("fvSchemes") + '''ddtSchemes { default steadyState; }
+gradSchemes { default cellLimited Gauss linear 1; }
+divSchemes
+{
+    default none;
+    div(phi,U) bounded Gauss linearUpwind grad(U);
+    div(phi,T) bounded Gauss upwind;
+    div(phi,k) bounded Gauss upwind;
+    div(phi,omega) bounded Gauss upwind;
+    div((muEff*dev2(T(grad(U))))) Gauss linear;
+}
+laplacianSchemes { default Gauss linear corrected; }
+interpolationSchemes { default linear; }
+snGradSchemes { default corrected; }
+wallDist { method meshWave; }
+'''
+
+
+def _fv_solution() -> str:
+    return _header("fvSolution") + '''solvers
+{
+    p_rgh { solver GAMG; tolerance 1e-7; relTol 0.1; smoother GaussSeidel; }
+    U { solver smoothSolver; smoother symGaussSeidel; tolerance 1e-8; relTol 0.1; }
+    T { solver smoothSolver; smoother symGaussSeidel; tolerance 1e-8; relTol 0.1; }
+    k { solver smoothSolver; smoother symGaussSeidel; tolerance 1e-8; relTol 0.1; }
+    omega { solver smoothSolver; smoother symGaussSeidel; tolerance 1e-8; relTol 0.1; }
+    nut { solver smoothSolver; smoother symGaussSeidel; tolerance 1e-8; relTol 0.1; }
+}
+SIMPLE
+{
+    nNonOrthogonalCorrectors 0;
+    residualControl
+    {
+        p_rgh 1e-4;
+        U 1e-4;
+        T 1e-4;
+        k 1e-4;
+        omega 1e-4;
+    }
+}
+relaxationFactors
+{
+    equations { U 0.7; T 0.7; k 0.7; omega 0.7; }
+}
+'''

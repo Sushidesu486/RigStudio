@@ -41,14 +41,20 @@ class TaskStore:
         return current
 
     def get(self, task_id: str) -> dict[str, Any] | None:
-        with self._lock:
-            value = self._values.get(task_id)
-        if value:
-            return value
+        # Redis is authoritative when configured because API and Celery worker
+        # run in separate processes. The local cache is the fallback without Redis.
         if self._redis:
-            raw = self._redis.get(f"thermoitx:task:{task_id}")
-            return json.loads(raw) if raw else None
-        return None
+            try:
+                raw = self._redis.get(f"thermoitx:task:{task_id}")
+                if raw:
+                    value = json.loads(raw)
+                    with self._lock:
+                        self._values[task_id] = value
+                    return value
+            except Exception:
+                pass
+        with self._lock:
+            return self._values.get(task_id)
 
 
 store = TaskStore()

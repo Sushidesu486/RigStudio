@@ -48,7 +48,11 @@ def create_simulation(request: SimulationRequest, background_tasks: BackgroundTa
     if os.getenv("THERMOITX_USE_CELERY", "0") == "1":
         # Celery generates its own UUID. Passing the API id through headers keeps
         # the public task id stable while the worker stores by the public id.
-        run_simulation.apply_async(args=[_request_dict(request)], task_id=task_id)
+        try:
+            run_simulation.apply_async(args=[_request_dict(request)], task_id=task_id)
+        except Exception as exc:
+            store.update(task_id, status="failed", progress=100, message="Queue unavailable", error=str(exc))
+            raise HTTPException(status_code=503, detail="Task queue unavailable") from exc
     else:
         _executor.submit(execute_simulation, task_id, _request_dict(request))
     return TaskAccepted(task_id=task_id)

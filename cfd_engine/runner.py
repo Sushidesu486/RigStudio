@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from pathlib import Path
 import os
+import shlex
 import shutil
 import subprocess
 import time
@@ -26,7 +27,7 @@ class SimulationRunner:
         CaseGenerator(request).generate(case_dir)
         use_demo = os.getenv("THERMOITX_DEMO_MODE", "1").lower() not in {"0", "false", "no"}
         solver = "synthetic-demo"
-        if not use_demo and shutil.which("buoyantSimpleFoam"):
+        if not use_demo and self._openfoam_available():
             solver = "buoyantSimpleFoam"
             self._run_openfoam(case_dir, request, progress)
         else:
@@ -36,6 +37,21 @@ class SimulationRunner:
         self._notify(progress, 100, "Simulation complete", None)
         return result
 
+    @staticmethod
+    def _openfoam_available() -> bool:
+        if shutil.which("buoyantSimpleFoam"):
+            return True
+        bashrc = os.getenv("OPENFOAM_BASHRC")
+        if not bashrc:
+            return False
+        probe = subprocess.run(
+            ["bash", "-lc", f"source {shlex.quote(bashrc)} >/dev/null 2>&1 && command -v buoyantSimpleFoam"],
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        return probe.returncode == 0
+
     def _run_openfoam(self, case_dir: Path, request: SimulationRequest, progress: ProgressCallback | None) -> None:
         commands = [
             ["blockMesh", "-case", str(case_dir)],
@@ -44,13 +60,29 @@ class SimulationRunner:
         ]
         env = os.environ.copy()
         bashrc = os.getenv("OPENFOAM_BASHRC")
-        if bashrc:
-            env["BASH_ENV"] = bashrc
-        for command in commands:
-            process = subprocess.run(command, cwd=case_dir, env=env, capture_output=True, text=True, timeout=3600)
+        for index, command in enumerate(commands):
+            if bashrc:
+                command_line = f"source {shlex.quote(bashrc)} >/dev/null 2>&1 && exec {shlex.join(command)}"
+                process = subprocess.run(
+                    ["bash", "-lc", command_line],
+                    cwd=case_dir,
+                    env=env,
+                    capture_output=True,
+                    text=True,
+                    timeout=3600,
+                )
+            else:
+                process = subprocess.run(
+                    command,
+                    cwd=case_dir,
+                    env=env,
+                    capture_output=True,
+                    text=True,
+                    timeout=3600,
+                )
             if process.returncode:
                 raise RuntimeError(f"{command[0]} failed: {process.stderr[-1200:]}")
-            self._notify(progress, min(90, 20 + commands.index(command) * 25), f"{command[0]} finished", None)
+            self._notify(progress, min(90, 20 + index * 25), f"{command[0]} finished", None)
 
     @staticmethod
     def _run_demo(progress: ProgressCallback | None, max_steps: int) -> None:
