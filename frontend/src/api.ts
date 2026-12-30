@@ -1,6 +1,6 @@
 import type { Result, SimulationRequest, TaskStatus } from './types'
 
-const base = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8000'
+const base = import.meta.env.VITE_API_BASE_URL ?? ''
 
 export async function startSimulation(request: SimulationRequest): Promise<string> {
   const response = await fetch(`${base}/api/simulations`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(request) })
