@@ -33,6 +33,7 @@ class ThermalConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
     cpu_watts: float = Field(default=85, ge=45, le=120)
     gpu_watts: float = Field(default=250, ge=150, le=320)
+    psu_watts: float = Field(default=45, ge=0, le=150)
     ambient_c: float = Field(default=25, ge=-20, le=60)
 
 
@@ -43,14 +44,22 @@ class HardwareConfig(BaseModel):
     gpu_length_mm: float = Field(default=304, ge=200, le=350)
     gpu_width_mm: float = Field(default=126, ge=80, le=160)
     gpu_height_mm: float = Field(default=50, ge=30, le=80)
+    psu_name: str = "SFX-L 600W"
+    psu_length_mm: float = Field(default=125, ge=80, le=160)
+    psu_width_mm: float = Field(default=100, ge=70, le=130)
+    psu_height_mm: float = Field(default=63, ge=40, le=80)
+    cpu_position_mm: Vec3 = Field(default_factory=lambda: Vec3(x=28, y=25, z=34))
+    gpu_position_mm: Vec3 = Field(default_factory=lambda: Vec3(x=8, y=7, z=79))
+    psu_position_mm: Vec3 = Field(default_factory=lambda: Vec3(x=8, y=18, z=120))
     cpu_fan_rpm: int = Field(default=1800, ge=800, le=3000)
     top_fans: list[FanConfig] = Field(default_factory=lambda: [FanConfig(), FanConfig()])
+    bottom_fans: list[FanConfig] = Field(default_factory=lambda: [FanConfig(rpm=1200, direction="intake"), FanConfig(rpm=1200, direction="intake")])
 
-    @field_validator("top_fans")
+    @field_validator("top_fans", "bottom_fans")
     @classmethod
-    def exactly_two_top_fans(cls, value: list[FanConfig]) -> list[FanConfig]:
+    def exactly_two_case_fans(cls, value: list[FanConfig]) -> list[FanConfig]:
         if len(value) != 2:
-            raise ValueError("ThermoITX currently models exactly two top fans")
+            raise ValueError("ThermoITX currently models exactly two fans per panel")
         return value
 
 

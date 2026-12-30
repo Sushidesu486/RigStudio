@@ -57,8 +57,8 @@ class PostProcessor:
             cpu_max_c=round(cpu_avg + 8.2, 2),
             gpu_avg_c=round(gpu_avg, 2),
             gpu_max_c=round(gpu_avg + 11.5, 2),
-            enclosure_avg_c=round(ambient + (t.cpu_watts + t.gpu_watts) * 0.025, 2),
-            mean_speed_mps=round(0.65 + sum(f.rpm for f in self.request.hardware.top_fans) / 5000, 3),
+            enclosure_avg_c=round(ambient + (t.cpu_watts + t.gpu_watts + t.psu_watts * 0.6) * 0.025, 2),
+            mean_speed_mps=round(0.65 + sum(f.rpm for fan_bank in (self.request.hardware.top_fans, self.request.hardware.bottom_fans) for f in fan_bank) / 7000, 3),
             solver=solver,
             case_dir=str(case),
         )

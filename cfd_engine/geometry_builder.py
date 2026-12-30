@@ -57,20 +57,38 @@ class GeometryBuilder:
     def manifest(self) -> GeometryManifest:
         c = self.request.chassis
         h = self.request.hardware
-        cpu_z = 34.0
-        gpu_z = 79.0
-        gpu_x = max(8.0, self.l - h.gpu_length_mm - 8.0)
+        def fit_box(origin: tuple[float, float, float], size: tuple[float, float, float]) -> tuple[tuple[float, float, float], tuple[float, float, float]]:
+            limits = (self.l, self.w, self.h)
+            fitted_size = tuple(max(1.0, min(size[i], limits[i] - 4.0)) for i in range(3))
+            fitted_origin = tuple(max(2.0, min(origin[i], limits[i] - fitted_size[i] - 2.0)) for i in range(3))
+            return fitted_origin, fitted_size
+
+        cpu, cpu_size = fit_box((h.cpu_position_mm.x, h.cpu_position_mm.y, h.cpu_position_mm.z), (75, 75, 53))
+        gpu, gpu_size = fit_box((h.gpu_position_mm.x, h.gpu_position_mm.y, h.gpu_position_mm.z), (h.gpu_length_mm, h.gpu_width_mm, h.gpu_height_mm))
+        psu, psu_size = fit_box((h.psu_position_mm.x, h.psu_position_mm.y, h.psu_position_mm.z), (h.psu_length_mm, h.psu_width_mm, h.psu_height_mm))
+        cpu_inner = tuple(max(1.0, value - 14.0) for value in cpu_size)
+        gpu_inner = tuple(max(1.0, value - offset) for value, offset in zip(gpu_size, (10.0, 26.0, 8.0)))
+        psu_inner = tuple(max(1.0, value - 16.0) for value in psu_size)
+        fan_size = min(120.0, self.w - 10.0, (self.l - 20.0) / 2.0)
+        fan_gap = 10.0
+        fan_x0 = max(5.0, (self.l - 2 * fan_size - fan_gap) / 2.0)
+        fan_x = (fan_x0, fan_x0 + fan_size + fan_gap)
+        fan_y = max(2.0, (self.w - fan_size) / 2.0)
         parts = [
             BoxPart("chassis_shell", (0, 0, 0), (self.l, self.w, self.h), "wall"),
             BoxPart("side_panel_left", (0, 0, 0), (1.5, self.w, self.h), "porousBafflePressure", c.side_panel_open_area),
             BoxPart("side_panel_right", (self.l - 1.5, 0, 0), (1.5, self.w, self.h), "porousBafflePressure", c.side_panel_open_area),
             BoxPart("a4_midplane", (self.l * 0.49, 1.5, 14), (2.0, self.w - 3, self.h - 28), "partition"),
-            BoxPart("cpu_heatsink", (28, 25, cpu_z), (75, 75, 53), "darcyForchheimer"),
-            BoxPart("cpu_heat_source", (35, 32, cpu_z + 4), (61, 61, 40), "semiImplicitSource"),
-            BoxPart("gpu_heatsink", (gpu_x, 7, gpu_z), (h.gpu_length_mm, h.gpu_width_mm, h.gpu_height_mm), "darcyForchheimer"),
-            BoxPart("gpu_heat_source", (gpu_x + 5, 20, gpu_z + 4), (h.gpu_length_mm - 10, h.gpu_width_mm - 26, h.gpu_height_mm - 8), "semiImplicitSource"),
-            BoxPart("top_fan_1", (42, 5, self.h - 16), (120, 120, 15), "fanMomentumSource"),
-            BoxPart("top_fan_2", (164, 5, self.h - 16), (120, 120, 15), "fanMomentumSource"),
+            BoxPart("cpu_heatsink", cpu, cpu_size, "darcyForchheimer"),
+            BoxPart("cpu_heat_source", (cpu[0] + min(7.0, cpu_size[0] / 3), cpu[1] + min(7.0, cpu_size[1] / 3), cpu[2] + min(4.0, cpu_size[2] / 3)), cpu_inner, "semiImplicitSource"),
+            BoxPart("gpu_heatsink", gpu, gpu_size, "darcyForchheimer"),
+            BoxPart("gpu_heat_source", (gpu[0] + min(5.0, gpu_size[0] / 3), gpu[1] + min(13.0, gpu_size[1] / 3), gpu[2] + min(4.0, gpu_size[2] / 3)), gpu_inner, "semiImplicitSource"),
+            BoxPart("psu_unit", psu, psu_size, "wall"),
+            BoxPart("psu_heat_source", (psu[0] + min(8.0, psu_size[0] / 3), psu[1] + min(8.0, psu_size[1] / 3), psu[2] + min(8.0, psu_size[2] / 3)), psu_inner, "semiImplicitSource"),
+            BoxPart("top_fan_1", (fan_x[0], fan_y, self.h - 16), (fan_size, fan_size, 15), "fanMomentumSource"),
+            BoxPart("top_fan_2", (fan_x[1], fan_y, self.h - 16), (fan_size, fan_size, 15), "fanMomentumSource"),
+            BoxPart("bottom_fan_1", (fan_x[0], fan_y, 2), (fan_size, fan_size, 15), "fanMomentumSource"),
+            BoxPart("bottom_fan_2", (fan_x[1], fan_y, 2), (fan_size, fan_size, 15), "fanMomentumSource"),
         ]
         return GeometryManifest(tuple(parts))
 

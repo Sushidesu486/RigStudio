@@ -7,7 +7,7 @@ import { SceneView } from './components/SceneView'
 import type { Result, SimulationRequest, TaskStatus } from './types'
 import './styles.css'
 
-const defaultConfig: SimulationRequest = { chassis: { preset: 'Shiny Snake S300 Pro (top dual exhaust)', length_mm: 312, width_mm: 135, height_mm: 193, side_panel_open_area: .42, cpu_duct: true }, thermal: { cpu_watts: 85, gpu_watts: 250, ambient_c: 25 }, hardware: { cpu_name: 'AXP90-X53', gpu_name: 'RTX 5070 Ti SFF', gpu_length_mm: 304, gpu_width_mm: 126, gpu_height_mm: 50, cpu_fan_rpm: 1800, top_fans: [{ rpm: 1600, direction: 'exhaust', enabled: true }, { rpm: 1600, direction: 'exhaust', enabled: true }] }, max_steps: 800, refinement_level: 2 }
+const defaultConfig: SimulationRequest = { chassis: { preset: 'Shiny Snake S300 Pro (top dual exhaust)', length_mm: 312, width_mm: 135, height_mm: 193, side_panel_open_area: .42, cpu_duct: true }, thermal: { cpu_watts: 85, gpu_watts: 250, psu_watts: 45, ambient_c: 25 }, hardware: { cpu_name: 'AXP90-X53', gpu_name: 'RTX 5070 Ti SFF', gpu_length_mm: 304, gpu_width_mm: 126, gpu_height_mm: 50, psu_name: 'SFX-L 600W', psu_length_mm: 125, psu_width_mm: 100, psu_height_mm: 63, cpu_position_mm: { x: 28, y: 25, z: 34 }, gpu_position_mm: { x: 8, y: 7, z: 79 }, psu_position_mm: { x: 8, y: 18, z: 120 }, cpu_fan_rpm: 1800, top_fans: [{ rpm: 1600, direction: 'exhaust', enabled: true }, { rpm: 1600, direction: 'exhaust', enabled: true }], bottom_fans: [{ rpm: 1200, direction: 'intake', enabled: true }, { rpm: 1200, direction: 'intake', enabled: true }] }, max_steps: 800, refinement_level: 2 }
 const emptyTask: TaskStatus = { task_id: '', status: 'succeeded', progress: 0, message: 'Ready to solve', residuals: [] }
 
 export default function App() {

@@ -59,14 +59,45 @@ def _snappy(manifest: GeometryManifest, r: SimulationRequest) -> str:
     return _header("snappyHexMeshDict") + f'''castellatedMesh true;\nsnap true;\naddLayers false;\ngeometry\n{{\n{geometry}\n}}\ncastellatedMeshControls\n{{\n    maxLocalCells 200000; maxGlobalCells 1000000; minRefinementCells 10;\n    nCellsBetweenLevels 3; resolveFeatureAngle 30;\n    refinementSurfaces\n    {{\n{surfaces}\n    }}\n    refinementRegions\n    {{\n{refinement}\n    }}\n    locationInMesh (0.01 0.01 0.01);\n    allowFreeStandingZoneFaces true;\n}}\nsnapControls {{ nSmoothPatch 3; tolerance 2.0; nSolveIter 30; nRelaxIter 5; }}\nmergeTolerance 1e-6;\n'''
 
 
+
 def _fv_options(r: SimulationRequest, manifest: GeometryManifest) -> str:
     cpu_v = 0.061 * 0.061 * 0.04
     gpu_v = (r.hardware.gpu_length_mm - 10) / 1000 * (r.hardware.gpu_width_mm - 26) / 1000 * (r.hardware.gpu_height_mm - 8) / 1000
+    psu_v = (r.hardware.psu_length_mm - 16) / 1000 * (r.hardware.psu_width_mm - 16) / 1000 * (r.hardware.psu_height_mm - 16) / 1000
     fan_lines = []
-    for idx, fan in enumerate(r.hardware.top_fans, start=1):
-        sign = 1 if fan.direction == "exhaust" else -1
-        fan_lines.append(f'''topFan{idx}\n{{\n    type vectorCodedSource;\n    active {str(fan.enabled).lower()};\n    selectionMode cellZone;\n    cellZone top_fan_{idx};\n    fields (U);\n    codeAddSup\n    #{{\n        const scalar rpm = {fan.rpm};\n        eqn.source() += vector({sign} * rpm * 0.00012, 0, {sign} * rpm * 0.00035);\n    #}}\n}}''')
-    return _header("fvOptions") + f'''cpuHeat\n{{\n    type scalarSemiImplicitSource;\n    active true;\n    selectionMode cellZone;\n    cellZone cpu_heat_source;\n    volumeMode absolute;\n    injectionRateSuSp {{ T ({r.thermal.cpu_watts / cpu_v:.3f} 0); }}\n}}\ngpuHeat\n{{\n    type scalarSemiImplicitSource;\n    active true;\n    selectionMode cellZone;\n    cellZone gpu_heat_source;\n    volumeMode absolute;\n    injectionRateSuSp {{ T ({r.thermal.gpu_watts / gpu_v:.3f} 0); }}\n}}\n{chr(10).join(fan_lines)}\n'''
+    for panel, fans in (("top", r.hardware.top_fans), ("bottom", r.hardware.bottom_fans)):
+        for idx, fan in enumerate(fans, start=1):
+            sign = 1 if fan.direction == "exhaust" else -1
+            fan_lines.append(f'''{panel}Fan{idx}\n{{\n    type vectorCodedSource;\n    active {str(fan.enabled).lower()};\n    selectionMode cellZone;\n    cellZone {panel}_fan_{idx};\n    fields (U);\n    codeAddSup\n    #{{\n        const scalar rpm = {fan.rpm};\n        eqn.source() += vector(0, 0, {sign} * rpm * 0.00035);\n    #}}\n}}''')
+    return _header("fvOptions") + f'''cpuHeat
+{{
+    type scalarSemiImplicitSource;
+    active true;
+    selectionMode cellZone;
+    cellZone cpu_heat_source;
+    volumeMode absolute;
+    injectionRateSuSp {{ T ({r.thermal.cpu_watts / cpu_v:.3f} 0); }}
+}}
+gpuHeat
+{{
+    type scalarSemiImplicitSource;
+    active true;
+    selectionMode cellZone;
+    cellZone gpu_heat_source;
+    volumeMode absolute;
+    injectionRateSuSp {{ T ({r.thermal.gpu_watts / gpu_v:.3f} 0); }}
+}}
+psuHeat
+{{
+    type scalarSemiImplicitSource;
+    active true;
+    selectionMode cellZone;
+    cellZone psu_heat_source;
+    volumeMode absolute;
+    injectionRateSuSp {{ T ({r.thermal.psu_watts / psu_v:.3f} 0); }}
+}}
+{chr(10).join(fan_lines)}
+'''
 
 
 def _control_dict(r: SimulationRequest) -> str:
