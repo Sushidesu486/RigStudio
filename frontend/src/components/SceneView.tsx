@@ -4,30 +4,110 @@ import * as THREE from 'three'
 import type { Result, SimulationRequest } from '../types'
 
 type Props = { config: SimulationRequest; result?: Result; mode: 'layout' | 'cfd'; clip: number }
+type Vec3 = [number, number, number]
+
+type MaterialProps = { color: string; plane: THREE.Plane; transparent?: boolean; opacity?: number; metalness?: number; roughness?: number; emissive?: string; emissiveIntensity?: number }
+
 export function SceneView({ config, result, mode, clip }: Props) {
-  return <div className="scene-shell"><Canvas gl={{ antialias: true, localClippingEnabled: true }}><PerspectiveCamera makeDefault position={[0.5, 0.46, 0.52]} fov={42} /><color attach="background" args={['#0a0f17']} /><ambientLight intensity={1.8} /><directionalLight position={[2, 3, 4]} intensity={2.2} /><Scene config={config} result={result} mode={mode} clip={clip} /><OrbitControls makeDefault enableDamping target={[0.16, 0.08, 0.1]} /></Canvas><div className="axis-label"><span className="axis-x">X</span><span className="axis-y">Y</span><span className="axis-z">Z</span></div><div className="scene-hud"><span className="live-dot" /> {mode === 'cfd' ? 'CFD FIELD / STREAMLINES' : 'LAYOUT PREVIEW'} <span className="hud-unit">SI / m</span></div></div>
+  return <div className="scene-shell"><Canvas gl={{ antialias: true, localClippingEnabled: true }}><PerspectiveCamera makeDefault position={[0.5, 0.46, 0.52]} fov={42} /><color attach="background" args={['#0a0f17']} /><ambientLight intensity={1.55} /><directionalLight position={[2, 3, 4]} intensity={2.2} /><directionalLight position={[-2, -1, 1]} intensity={0.7} color="#79c9ff" /><Scene config={config} result={result} mode={mode} clip={clip} /><OrbitControls makeDefault enableDamping target={[0.16, 0.08, 0.1]} /></Canvas><div className="axis-label"><span className="axis-x">X</span><span className="axis-y">Y</span><span className="axis-z">Z</span></div><div className="scene-hud"><span className="live-dot" /> {mode === 'cfd' ? 'CFD FIELD / STREAMLINES' : 'S300 PRO / A4 LAYOUT'} <span className="hud-unit">SI / m</span></div></div>
 }
+
 function Scene({ config, result, mode, clip }: Props) {
-  const l = config.chassis.length_mm / 1000, w = config.chassis.width_mm / 1000, h = config.chassis.height_mm / 1000
+  const l = config.chassis.length_mm / 1000
+  const w = config.chassis.width_mm / 1000
+  const h = config.chassis.height_mm / 1000
   const plane = new THREE.Plane(new THREE.Vector3(1, 0, 0), -clip * l)
-  const cpu = config.hardware.cpu_position_mm, gpu = config.hardware.gpu_position_mm, psu = config.hardware.psu_position_mm
-  const cpuSize: [number, number, number] = [.075, .075, .053]
-  const gpuSize: [number, number, number] = [config.hardware.gpu_length_mm / 1000, config.hardware.gpu_width_mm / 1000, config.hardware.gpu_height_mm / 1000]
-  const psuSize: [number, number, number] = [config.hardware.psu_length_mm / 1000, config.hardware.psu_width_mm / 1000, config.hardware.psu_height_mm / 1000]
-  const center = (origin: { x: number; y: number; z: number }, size: [number, number, number]): [number, number, number] => [origin.x / 1000 + size[0] / 2, origin.y / 1000 + size[1] / 2, origin.z / 1000 + size[2] / 2]
+  const cpu = config.hardware.cpu_position_mm
+  const gpu = config.hardware.gpu_position_mm
+  const psu = config.hardware.psu_position_mm
+  const gpuSize: Vec3 = [config.hardware.gpu_length_mm / 1000, config.hardware.gpu_width_mm / 1000, config.hardware.gpu_height_mm / 1000]
+  const psuSize: Vec3 = [config.hardware.psu_length_mm / 1000, config.hardware.psu_width_mm / 1000, config.hardware.psu_height_mm / 1000]
+  const origin = (v: { x: number; y: number; z: number }): Vec3 => [v.x / 1000, v.y / 1000, v.z / 1000]
   return <group position={[-l / 2, -w / 2, -h / 2]}>
-    <mesh position={[l / 2, w / 2, h / 2]}><boxGeometry args={[l, w, h]} /><meshBasicMaterial color="#53b6ff" wireframe transparent opacity={0.25} /></mesh>
-    <HardwareBox position={center(cpu, cpuSize)} size={cpuSize} color="#38bdf8" label="CPU" plane={plane} />
-    <HardwareBox position={center(gpu, gpuSize)} size={gpuSize} color="#b77bff" label="GPU" plane={plane} />
-    <HardwareBox position={center(psu, psuSize)} size={psuSize} color="#718096" label="SFX PSU" plane={plane} />
-    <mesh position={[l * .49, w / 2, h / 2]}><boxGeometry args={[.002, w - .006, h - .028]} /><meshStandardMaterial color="#53687d" transparent opacity={0.22} clippingPlanes={[plane]} /></mesh>
-    {[.25, .75].map((x, i) => <FanDisk key={`top-${i}`} position={[l * x, w / 2, h - .008]} color="#ff9d57" plane={plane} />)}
-    {[.25, .75].map((x, i) => <FanDisk key={`bottom-${i}`} position={[l * x, w / 2, .008]} color="#6ee7b7" plane={plane} />)}
-    {mode === 'cfd' && result?.streamlines.lines.map((line, index) => <Line key={index} points={line.map(([x, y, z]) => [x, y, z] as [number, number, number])} color={temperatureColor(line[line.length - 1]?.[3] ?? 30, result.streamlines.temperature_range_c)} lineWidth={0.7} transparent opacity={0.7} />)}
-    {mode === 'cfd' && result?.streamlines.isosurfaces.map((surface, index) => <Line key={`iso-${index}`} points={surface.vertices.map(([x, y, z]) => [x, y, z] as [number, number, number])} color={temperatureColor(surface.level_c, result.streamlines.temperature_range_c)} lineWidth={1.2} transparent opacity={0.45} />)}
-    {mode === 'layout' && <Text position={[cpu.x / 1000 + .0375, cpu.y / 1000 + .0375, cpu.z / 1000 + .061]} fontSize={.012} color="#b9e9ff">CPU {config.thermal.cpu_watts}W</Text>}
+    <ChassisModel length={l} width={w} height={h} plane={plane} />
+    <CpuCooler origin={origin(cpu)} plane={plane} watts={config.thermal.cpu_watts} />
+    <GpuModel origin={origin(gpu)} size={gpuSize} plane={plane} label={config.hardware.gpu_name} />
+    <PsuModel origin={origin(psu)} size={psuSize} plane={plane} label={config.hardware.psu_name} />
+    <PanelFans length={l} width={w} height={h} plane={plane} />
+    {mode === 'cfd' && result?.streamlines.lines.map((line, index) => <Line key={index} points={line.map(([x, y, z]) => [x, y, z] as Vec3)} color={temperatureColor(line[line.length - 1]?.[3] ?? 30, result.streamlines.temperature_range_c)} lineWidth={0.7} transparent opacity={0.7} />)}
+    {mode === 'cfd' && result?.streamlines.isosurfaces.map((surface, index) => <Line key={`iso-${index}`} points={surface.vertices.map(([x, y, z]) => [x, y, z] as Vec3)} color={temperatureColor(surface.level_c, result.streamlines.temperature_range_c)} lineWidth={1.2} transparent opacity={0.45} />)}
+    {mode === 'layout' && <Text position={[origin(cpu)[0] + .0375, origin(cpu)[1] + .0375, origin(cpu)[2] + .061]} fontSize={.012} color="#b9e9ff">CPU {config.thermal.cpu_watts}W</Text>}
   </group>
 }
-function FanDisk({ position, color, plane }: { position: [number, number, number]; color: string; plane: THREE.Plane }) { return <group position={position}><mesh rotation={[Math.PI / 2, 0, 0]}><cylinderGeometry args={[.053, .053, .012, 32]} /><meshStandardMaterial color={color} emissive="#6a2815" emissiveIntensity={0.5} clippingPlanes={[plane]} /></mesh><Line points={[[-.045, 0, 0], [.045, 0, 0]]} color="#ffd6ad" lineWidth={1} /></group> }
-function HardwareBox({ position, size, color, label, plane }: { position: [number, number, number]; size: [number, number, number]; color: string; label: string; plane: THREE.Plane }) { return <group position={position}><mesh><boxGeometry args={size} /><meshStandardMaterial color={color} roughness={0.55} metalness={0.22} clippingPlanes={[plane]} /></mesh><Text position={[0, 0, size[2] / 2 + .008]} fontSize={.011} color="#f6f9ff">{label}</Text></group> }
+
+function ChassisModel({ length, width, height, plane }: { length: number; width: number; height: number; plane: THREE.Plane }) {
+  const frame = '#6f879f'
+  const panel = '#233546'
+  const rail = 0.004
+  return <group>
+    <mesh position={[length / 2, width / 2, height / 2]}><boxGeometry args={[length, width, height]} /><meshBasicMaterial color="#53b6ff" wireframe transparent opacity={0.16} /></mesh>
+    <ChassisBar position={[length / 2, 0, height / 2]} size={[length, rail, rail]} color={frame} plane={plane} />
+    <ChassisBar position={[length / 2, width, height / 2]} size={[length, rail, rail]} color={frame} plane={plane} />
+    <ChassisBar position={[0, width / 2, height / 2]} size={[rail, width, rail]} color={frame} plane={plane} />
+    <ChassisBar position={[length, width / 2, height / 2]} size={[rail, width, rail]} color={frame} plane={plane} />
+    <ChassisBar position={[length / 2, 0, 0]} size={[length, rail, rail]} color={frame} plane={plane} />
+    <ChassisBar position={[length / 2, width, 0]} size={[length, rail, rail]} color={frame} plane={plane} />
+    <ChassisBar position={[length / 2, 0, height]} size={[length, rail, rail]} color={frame} plane={plane} />
+    <ChassisBar position={[length / 2, width, height]} size={[length, rail, rail]} color={frame} plane={plane} />
+    <mesh position={[length / 2, rail / 2, height / 2]}><boxGeometry args={[length - .014, .002, height - .014]} /><meshStandardMaterial color={panel} transparent opacity={0.28} metalness={0.65} roughness={0.32} clippingPlanes={[plane]} /></mesh>
+    <mesh position={[length / 2, width - rail / 2, height / 2]}><boxGeometry args={[length - .014, .002, height - .014]} /><meshStandardMaterial color={panel} transparent opacity={0.18} metalness={0.65} roughness={0.32} clippingPlanes={[plane]} /></mesh>
+    <mesh position={[length * .49, width / 2, height / 2]}><boxGeometry args={[.0025, width - .012, height - .028]} /><meshStandardMaterial color="#829bb2" transparent opacity={0.48} metalness={0.6} roughness={0.28} clippingPlanes={[plane]} /></mesh>
+    <Text position={[length * .49, width / 2 + .004, height * .72]} rotation={[Math.PI / 2, 0, Math.PI / 2]} fontSize={.009} color="#9bb7cf">A4 MIDPLANE</Text>
+    {[.08, .92].map((x, index) => <mesh key={index} position={[length * x, width / 2, -.008]}><cylinderGeometry args={[.012, .012, .006, 20]} /><meshStandardMaterial color="#101820" metalness={0.7} roughness={0.3} clippingPlanes={[plane]} /></mesh>)}
+  </group>
+}
+
+function ChassisBar({ position, size, color, plane }: { position: Vec3; size: Vec3; color: string; plane: THREE.Plane }) { return <mesh position={position}><boxGeometry args={size} /><meshStandardMaterial color={color} metalness={0.72} roughness={0.25} clippingPlanes={[plane]} /></mesh> }
+
+function CpuCooler({ origin, plane, watts }: { origin: Vec3; plane: THREE.Plane; watts: number }) {
+  const base = [origin[0] + .0375, origin[1] + .0375, origin[2] + .003] as Vec3
+  return <group>
+    <mesh position={base}><boxGeometry args={[.073, .073, .006]} /><meshStandardMaterial color="#b9c6d0" metalness={0.8} roughness={0.22} clippingPlanes={[plane]} /></mesh>
+    {Array.from({ length: 11 }, (_, index) => <mesh key={index} position={[origin[0] + .008 + index * .006, origin[1] + .0375, origin[2] + .028]}><boxGeometry args={[.003, .068, .043]} /><meshStandardMaterial color="#778999" metalness={0.65} roughness={0.32} clippingPlanes={[plane]} /></mesh>)}
+    <mesh position={[origin[0] + .0375, origin[1] + .0375, origin[2] + .054]}><boxGeometry args={[.06, .06, .008]} /><meshStandardMaterial color="#202b35" metalness={0.5} roughness={0.4} clippingPlanes={[plane]} /></mesh>
+    <FanAssembly position={[origin[0] + .0375, origin[1] + .0375, origin[2] + .06]} radius={.028} color="#35b8e8" plane={plane} blades={7} />
+    <Text position={[origin[0] + .0375, origin[1] + .0375, origin[2] + .071]} fontSize={.008} color="#d4f6ff">CPU {watts}W</Text>
+  </group>
+}
+
+function GpuModel({ origin, size, plane, label }: { origin: Vec3; size: Vec3; plane: THREE.Plane; label: string }) {
+  const [length, width, height] = size
+  const base = [origin[0] + length / 2, origin[1] + width / 2, origin[2] + height / 2] as Vec3
+  return <group>
+    <mesh position={base}><boxGeometry args={[length, width, height]} /><meshStandardMaterial color="#252b36" metalness={0.55} roughness={0.35} clippingPlanes={[plane]} /></mesh>
+    <mesh position={[base[0], base[1], origin[2] + height + .003]}><boxGeometry args={[length - .008, width - .008, .006]} /><meshStandardMaterial color="#4b5563" metalness={0.4} roughness={0.3} clippingPlanes={[plane]} /></mesh>
+    {Array.from({ length: 18 }, (_, index) => <mesh key={index} position={[origin[0] + .012 + index * ((length - .024) / 18), origin[1] + width / 2, origin[2] + height * .45]}><boxGeometry args={[.0018, width - .02, height * .48]} /><meshStandardMaterial color="#8e9aa7" metalness={0.72} roughness={0.28} clippingPlanes={[plane]} /></mesh>)}
+    {[.28, .72].map((fraction, index) => <FanAssembly key={index} position={[origin[0] + length * fraction, origin[1] + width / 2, origin[2] + height + .009]} radius={Math.min(width * .34, .036)} color="#a77bff" plane={plane} blades={7} />)}
+    <mesh position={[origin[0] + .003, origin[1] + width / 2, origin[2] + height / 2]}><boxGeometry args={[.006, width - .008, height - .01]} /><meshStandardMaterial color="#b5c1cc" metalness={0.78} roughness={0.24} clippingPlanes={[plane]} /></mesh>
+    <Text position={[base[0], origin[1] + width + .004, origin[2] + height + .02]} rotation={[Math.PI / 2, 0, 0]} fontSize={.008} color="#e3d6ff">{label}</Text>
+  </group>
+}
+
+function PsuModel({ origin, size, plane, label }: { origin: Vec3; size: Vec3; plane: THREE.Plane; label: string }) {
+  const [length, width, height] = size
+  const base = [origin[0] + length / 2, origin[1] + width / 2, origin[2] + height / 2] as Vec3
+  return <group>
+    <mesh position={base}><boxGeometry args={size} /><meshStandardMaterial color="#303943" metalness={0.65} roughness={0.35} clippingPlanes={[plane]} /></mesh>
+    <mesh position={[base[0], origin[1] + .002, base[2]]}><boxGeometry args={[length - .01, .003, height - .01]} /><meshStandardMaterial color="#111820" metalness={0.5} roughness={0.3} clippingPlanes={[plane]} /></mesh>
+    <FanAssembly position={[origin[0] + length * .52, origin[1] - .003, origin[2] + height * .52]} radius={Math.min(height * .32, .019)} color="#f39b54" plane={plane} blades={7} vertical />
+    <mesh position={[origin[0] + length + .003, base[1], base[2]]}><boxGeometry args={[.004, width * .7, height * .42]} /><meshStandardMaterial color="#141b22" metalness={0.4} roughness={0.45} clippingPlanes={[plane]} /></mesh>
+    <Text position={[base[0], origin[1] + width + .004, base[2]]} rotation={[Math.PI / 2, 0, 0]} fontSize={.008} color="#dbe5ee">{label}</Text>
+  </group>
+}
+
+function PanelFans({ length, width, height, plane }: { length: number; width: number; height: number; plane: THREE.Plane }) {
+  const fanSize = Math.min(.12, width - .01, (length - .02) / 2)
+  const x0 = Math.max(.005, (length - 2 * fanSize - .01) / 2)
+  const positions: Vec3[] = [[x0 + fanSize / 2, width / 2, height - .008], [x0 + fanSize + .01 + fanSize / 2, width / 2, height - .008], [x0 + fanSize / 2, width / 2, .008], [x0 + fanSize + .01 + fanSize / 2, width / 2, .008]]
+  return <>{positions.map((position, index) => <FanAssembly key={index} position={position} radius={Math.min(fanSize * .39, .053)} color={index < 2 ? '#ff9d57' : '#64e7b0'} plane={plane} blades={9} />)}</>
+}
+
+function FanAssembly({ position, radius, color, plane, blades, vertical = false }: { position: Vec3; radius: number; color: string; plane: THREE.Plane; blades: number; vertical?: boolean }) {
+  return <group position={position} rotation={vertical ? [Math.PI / 2, 0, 0] : undefined}>
+    <mesh rotation={[Math.PI / 2, 0, 0]}><cylinderGeometry args={[radius, radius, .008, 32]} /><meshStandardMaterial color="#101820" metalness={0.65} roughness={0.28} clippingPlanes={[plane]} /></mesh>
+    {Array.from({ length: blades }, (_, index) => { const angle = (index / blades) * Math.PI * 2; return <mesh key={index} position={[Math.cos(angle) * radius * .34, Math.sin(angle) * radius * .34, .006]} rotation={[0, 0, angle]}><boxGeometry args={[radius * 1.03, radius * .16, .003]} /><meshStandardMaterial color={color} metalness={0.5} roughness={0.3} clippingPlanes={[plane]} /></mesh> })}
+    <mesh position={[0, 0, .009]}><cylinderGeometry args={[radius * .16, radius * .16, .012, 20]} /><meshStandardMaterial color={color} emissive={color} emissiveIntensity={0.25} clippingPlanes={[plane]} /></mesh>
+  </group>
+}
+
 function temperatureColor(temp: number, range: number[]) { const t = Math.min(1, Math.max(0, (temp - range[0]) / Math.max(range[1] - range[0], 1))); return new THREE.Color().setHSL((1 - t) * .58, .82, .56) }

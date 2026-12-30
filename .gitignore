@@ -9,3 +9,5 @@ frontend/.vite/
 /data/
 *.egg-info/
 *.tsbuildinfo
+
+.runtime-data/
