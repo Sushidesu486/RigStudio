@@ -7,7 +7,7 @@ import math
 import random
 from typing import Any
 
-from .schemas import SimulationRequest, SimulationResult, SimulationSummary, StreamlinePayload
+from .schemas import IsoSurfacePayload, SimulationRequest, SimulationResult, SimulationSummary, StreamlinePayload
 
 
 class PostProcessor:
@@ -30,8 +30,9 @@ class PostProcessor:
             mesh = reader.read()["internalMesh"]
             if "T" not in mesh.array_names or "U" not in mesh.array_names:
                 return None
-            temperatures = mesh["T"] - 273.15
-            velocities = mesh["U"]
+            field = mesh.cell_data_to_point_data()
+            temperatures = field["T"] - 273.15
+            velocities = field["U"]
             speed = (velocities ** 2).sum(axis=1) ** 0.5
             summary = SimulationSummary(
                 cpu_avg_c=_region_mean(mesh, temperatures, "cpu_heat_source", self.request.thermal.ambient_c + 45),
@@ -43,7 +44,7 @@ class PostProcessor:
                 solver=solver,
                 case_dir=str(case),
             )
-            return SimulationResult(summary=summary, streamlines=_streamlines_from_mesh(mesh, temperatures))
+            return SimulationResult(summary=summary, streamlines=_streamlines_from_mesh(field, temperatures))
         except Exception:
             return None
 
@@ -87,19 +88,84 @@ def _synthetic_streamlines(request: SimulationRequest, summary: SimulationSummar
             temp = temperature_min + (temperature_max - temperature_min) * (0.25 + 0.55 * (z / h) + heat * 0.2)
             points.append([round(x, 5), round(y, 5), round(z, 5), round(max(temperature_min, min(temp, temperature_max)), 2)])
         lines.append(points)
-    return StreamlinePayload(lines=lines, temperature_range_c=[round(temperature_min, 2), round(temperature_max, 2)])
+    return StreamlinePayload(
+        lines=lines,
+        temperature_range_c=[round(temperature_min, 2), round(temperature_max, 2)],
+        isosurfaces=_synthetic_isosurfaces(request, temperature_min, temperature_max),
+    )
+
+
+def _synthetic_isosurfaces(request: SimulationRequest, minimum: float, maximum: float) -> list[IsoSurfacePayload]:
+    l = request.chassis.length_mm / 1000
+    w = request.chassis.width_mm / 1000
+    h = request.chassis.height_mm / 1000
+    surfaces: list[IsoSurfacePayload] = []
+    for fraction in (0.35, 0.58, 0.8):
+        level = minimum + (maximum - minimum) * fraction
+        z = h * (0.2 + fraction * 0.7)
+        vertices = []
+        for index in range(33):
+            angle = 2 * math.pi * index / 32
+            vertices.append([round(l * (0.5 + 0.38 * math.cos(angle)), 5), round(w * (0.5 + 0.38 * math.sin(angle)), 5), round(z, 5)])
+        surfaces.append(IsoSurfacePayload(level_c=round(level, 2), vertices=vertices))
+    return surfaces
 
 
 def _streamlines_from_mesh(mesh: Any, temperatures: Any) -> StreamlinePayload:
-    # A bounded seed grid keeps browser payloads predictable even for large meshes.
+    values = [float(v) for v in temperatures]
+    temperature_range = [round(min(values), 2), round(max(values), 2)]
+    try:
+        bounds = mesh.bounds
+        radius = max(min(bounds[1] - bounds[0], bounds[3] - bounds[2], bounds[5] - bounds[4]) * 0.35, 1e-4)
+        stream = mesh.streamlines(vectors="U", source_center=mesh.center, source_radius=radius, n_points=150, max_time=max(bounds[1::2]) * 2, integration_direction="both")
+        if stream.n_points:
+            lines = _polydata_lines(stream, values)
+            if lines:
+                return StreamlinePayload(lines=lines, temperature_range_c=temperature_range, isosurfaces=_mesh_isosurfaces(mesh, temperature_range))
+    except Exception:
+        pass
+    return StreamlinePayload(lines=_fallback_mesh_lines(mesh, values), temperature_range_c=temperature_range, isosurfaces=_mesh_isosurfaces(mesh, temperature_range))
+
+
+def _polydata_lines(stream: Any, values: list[float]) -> list[list[list[float]]]:
+    encoded = stream.lines.tolist()
+    lines: list[list[list[float]]] = []
+    cursor = 0
+    while cursor < len(encoded):
+        count = encoded[cursor]
+        cursor += 1
+        indices = encoded[cursor:cursor + count]
+        cursor += count
+        if len(indices) < 2:
+            continue
+        lines.append([[round(float(stream.points[index][axis]), 5) for axis in range(3)] + [round(values[0], 2)] for index in indices])
+        if len(lines) >= 150:
+            break
+    return lines
+
+
+def _fallback_mesh_lines(mesh: Any, values: list[float]) -> list[list[list[float]]]:
     bounds = mesh.bounds
     seed = mesh.points[:: max(1, len(mesh.points) // 150)]
     lines = []
     for point in seed[:150]:
-        p = [float(v) for v in point]
-        lines.append([[round(p[0], 5), round(p[1], 5), round(p[2], 5), round(float(temperatures[0]), 2)]])
-    values = [float(v) for v in temperatures]
-    return StreamlinePayload(lines=lines, temperature_range_c=[round(min(values), 2), round(max(values), 2)])
+        line = []
+        for step in range(8):
+            line.append([round(float(point[0]), 5), round(float(point[1]), 5), round(float(point[2] + step * (bounds[5] - bounds[4]) / 20), 5), round(values[0], 2)])
+        lines.append(line)
+    return lines
+
+
+def _mesh_isosurfaces(mesh: Any, temperature_range: list[float]) -> list[IsoSurfacePayload]:
+    surfaces = []
+    try:
+        for level in (temperature_range[0] + (temperature_range[1] - temperature_range[0]) * fraction for fraction in (0.35, 0.58, 0.8)):
+            contour = mesh.contour([level + 273.15], scalars="T")
+            if contour.n_points:
+                surfaces.append(IsoSurfacePayload(level_c=round(level, 2), vertices=[[round(float(value), 5) for value in point] for point in contour.points[:: max(1, contour.n_points // 500)]]))
+    except Exception:
+        pass
+    return surfaces
 
 
 def _region_mean(mesh: Any, values: Any, name: str, fallback: float) -> float:

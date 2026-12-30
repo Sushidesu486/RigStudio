@@ -68,12 +68,13 @@ The response is `202 Accepted` with `{ "task_id": "uuid", "status": "queued" }`.
   "streamlines": {
     "lines": [[[0.04, 0.02, 0.01, 27.4], [0.041, 0.02, 0.015, 28.1]]],
     "temperature_range_c": [25, 100],
+    "isosurfaces": [{ "level_c": 60, "vertices": [[0.1, 0.05, 0.08], [0.11, 0.05, 0.08]], "units": "m" }],
     "units": "m"
   }
 }
 ```
 
-The last coordinate in every streamline vertex is temperature in Celsius. The first three coordinates are metres and can be passed directly to `@react-three/drei` `Line` after the scalar is removed.
+The last coordinate in every streamline vertex is temperature in Celsius. The first three coordinates are metres and can be passed directly to `@react-three/drei` `Line` after the scalar is removed. Isosurface vertices are already grouped by Celsius level.
 
 ## Internal flow
 

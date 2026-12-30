@@ -95,9 +95,16 @@ class SimulationSummary(BaseModel):
     case_dir: str
 
 
+class IsoSurfacePayload(BaseModel):
+    level_c: float
+    vertices: list[list[float]]
+    units: Literal["m"] = "m"
+
+
 class StreamlinePayload(BaseModel):
     lines: list[list[list[float]]]
     temperature_range_c: list[float]
+    isosurfaces: list[IsoSurfacePayload] = Field(default_factory=list)
     units: Literal["m"] = "m"
 
 

@@ -24,6 +24,7 @@ function Scene({ config, result, mode, clip }: Props) {
     {[.25, .75].map((x, i) => <FanDisk key={`top-${i}`} position={[l * x, w / 2, h - .008]} color="#ff9d57" plane={plane} />)}
     {[.25, .75].map((x, i) => <FanDisk key={`bottom-${i}`} position={[l * x, w / 2, .008]} color="#6ee7b7" plane={plane} />)}
     {mode === 'cfd' && result?.streamlines.lines.map((line, index) => <Line key={index} points={line.map(([x, y, z]) => [x, y, z] as [number, number, number])} color={temperatureColor(line[line.length - 1]?.[3] ?? 30, result.streamlines.temperature_range_c)} lineWidth={0.7} transparent opacity={0.7} />)}
+    {mode === 'cfd' && result?.streamlines.isosurfaces.map((surface, index) => <Line key={`iso-${index}`} points={surface.vertices.map(([x, y, z]) => [x, y, z] as [number, number, number])} color={temperatureColor(surface.level_c, result.streamlines.temperature_range_c)} lineWidth={1.2} transparent opacity={0.45} />)}
     {mode === 'layout' && <Text position={[cpu.x / 1000 + .0375, cpu.y / 1000 + .0375, cpu.z / 1000 + .061]} fontSize={.012} color="#b9e9ff">CPU {config.thermal.cpu_watts}W</Text>}
   </group>
 }
