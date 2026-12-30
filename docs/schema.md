@@ -1,0 +1,74 @@
+# ThermoITX data flow schema
+
+## Submit a solve
+
+`POST /api/simulations`
+
+```json
+{
+  "chassis": {
+    "preset": "Shiny Snake S300 Pro (top dual exhaust)",
+    "length_mm": 312,
+    "width_mm": 135,
+    "height_mm": 193,
+    "side_panel_open_area": 0.42,
+    "cpu_duct": true
+  },
+  "thermal": { "cpu_watts": 85, "gpu_watts": 250, "ambient_c": 25 },
+  "hardware": {
+    "cpu_name": "AXP90-X53",
+    "gpu_name": "RTX 5070 Ti SFF",
+    "gpu_length_mm": 304,
+    "gpu_width_mm": 126,
+    "gpu_height_mm": 50,
+    "cpu_fan_rpm": 1800,
+    "top_fans": [
+      { "rpm": 1600, "direction": "exhaust", "enabled": true },
+      { "rpm": 1600, "direction": "exhaust", "enabled": true }
+    ]
+  },
+  "max_steps": 800,
+  "refinement_level": 2
+}
+```
+
+The response is `202 Accepted` with `{ "task_id": "uuid", "status": "queued" }`.
+
+## Poll status
+
+`GET /api/tasks/{task_id}` returns the same task id, `status`, integer `progress`, human `message`, residual history and a result when complete. Each residual point has `{ "step", "continuity", "temperature", "velocity" }`.
+
+## Result payload
+
+`GET /api/tasks/{task_id}/results` returns:
+
+```json
+{
+  "summary": {
+    "cpu_avg_c": 68.15,
+    "cpu_max_c": 76.35,
+    "gpu_avg_c": 88.5,
+    "gpu_max_c": 100.0,
+    "enclosure_avg_c": 33.38,
+    "mean_speed_mps": 1.29,
+    "solver": "synthetic-demo",
+    "case_dir": "/data/<task_id>"
+  },
+  "streamlines": {
+    "lines": [[[0.04, 0.02, 0.01, 27.4], [0.041, 0.02, 0.015, 28.1]]],
+    "temperature_range_c": [25, 100],
+    "units": "m"
+  }
+}
+```
+
+The last coordinate in every streamline vertex is temperature in Celsius. The first three coordinates are metres and can be passed directly to `@react-three/drei` `Line` after the scalar is removed.
+
+## Internal flow
+
+1. FastAPI validates the request with Pydantic and stores a queued task record.
+2. Celery dispatches to Redis when `THERMOITX_USE_CELERY=1`. Source checkout development uses a two-thread executor with the same task interface.
+3. `GeometryBuilder` writes named ASCII STL files to `constant/triSurface`.
+4. `CaseGenerator` writes `blockMeshDict`, `snappyHexMeshDict`, `fvOptions`, fields and control functions.
+5. `SimulationRunner` executes `blockMesh`, `snappyHexMesh`, and `buoyantSimpleFoam` when available. Demo mode emits deterministic residuals and a synthetic field.
+6. `PostProcessor` uses `pyvista.OpenFOAMReader` when result fields exist and exports the compact summary and streamline JSON.

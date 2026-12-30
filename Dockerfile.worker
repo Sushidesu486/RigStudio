@@ -1,0 +1,9 @@
+FROM openfoam/openfoam2312-paraview510:latest
+USER root
+WORKDIR /app
+COPY pyproject.toml README.md ./
+COPY backend ./backend
+COPY cfd_engine ./cfd_engine
+RUN python3 -m pip install --no-cache-dir .
+ENV PYTHONPATH=/app
+CMD ["celery", "-A", "backend.app.tasks.celery_app", "worker", "--loglevel=INFO", "--concurrency=1"]

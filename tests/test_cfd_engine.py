@@ -1,0 +1,33 @@
+from pathlib import Path
+
+from cfd_engine.case_generator import CaseGenerator
+from cfd_engine.geometry_builder import GeometryBuilder
+from cfd_engine.post_processor import PostProcessor
+from cfd_engine.schemas import SimulationRequest
+
+
+def test_geometry_manifest_and_ascii_stl(tmp_path: Path):
+    request = SimulationRequest()
+    manifest = GeometryBuilder(request).write_stl(tmp_path / "constant" / "triSurface")
+    assert len(manifest.parts) == 10
+    stl = (tmp_path / "constant" / "triSurface" / "cpu_heat_source.stl").read_text()
+    assert stl.startswith("solid cpu_heat_source")
+    assert stl.endswith("endsolid cpu_heat_source\n")
+
+
+def test_case_contains_dynamic_sources(tmp_path: Path):
+    request = SimulationRequest()
+    request.thermal.cpu_watts = 100
+    case, manifest = CaseGenerator(request).generate(tmp_path / "case")
+    assert len(manifest.parts) == 10
+    assert "buoyantSimpleFoam" in (case / "system" / "controlDict").read_text()
+    assert "injectionRateSuSp" in (case / "constant" / "fvOptions").read_text()
+    assert (case / "0" / "T").exists()
+
+
+def test_demo_post_processor_payload(tmp_path: Path):
+    request = SimulationRequest()
+    result = PostProcessor(request).process(tmp_path, "synthetic-demo")
+    assert len(result.streamlines.lines) == 150
+    assert result.summary.cpu_max_c > result.summary.cpu_avg_c
+    assert len(result.streamlines.lines[0][0]) == 4

@@ -1,0 +1,35 @@
+import { useEffect, useMemo, useState } from 'react'
+import { Box, CircleHelp, Cpu, Layers, Play, RotateCcw, Save, Scissors, SlidersHorizontal, Sparkles, Wind } from 'lucide-react'
+import { getTask, startSimulation } from './api'
+import { ControlPanel } from './components/ControlPanel'
+import { ResultPanel } from './components/ResultPanel'
+import { SceneView } from './components/SceneView'
+import type { Result, SimulationRequest, TaskStatus } from './types'
+import './styles.css'
+
+const defaultConfig: SimulationRequest = { chassis: { preset: 'Shiny Snake S300 Pro (top dual exhaust)', length_mm: 312, width_mm: 135, height_mm: 193, side_panel_open_area: .42, cpu_duct: true }, thermal: { cpu_watts: 85, gpu_watts: 250, ambient_c: 25 }, hardware: { cpu_name: 'AXP90-X53', gpu_name: 'RTX 5070 Ti SFF', gpu_length_mm: 304, gpu_width_mm: 126, gpu_height_mm: 50, cpu_fan_rpm: 1800, top_fans: [{ rpm: 1600, direction: 'exhaust', enabled: true }, { rpm: 1600, direction: 'exhaust', enabled: true }] }, max_steps: 800, refinement_level: 2 }
+const emptyTask: TaskStatus = { task_id: '', status: 'succeeded', progress: 0, message: 'Ready to solve', residuals: [] }
+
+export default function App() {
+  const [config, setConfig] = useState(defaultConfig)
+  const [task, setTask] = useState<TaskStatus>(emptyTask)
+  const [result, setResult] = useState<Result>()
+  const [snapshots, setSnapshots] = useState<Result[]>([])
+  const [mode, setMode] = useState<'layout' | 'cfd'>('layout')
+  const [clip, setClip] = useState(0.5)
+  const [busy, setBusy] = useState(false)
+  const canRun = !busy && task.status !== 'running' && task.status !== 'queued'
+
+  useEffect(() => {
+    if (!task.task_id || (task.status !== 'queued' && task.status !== 'running')) return
+    const timer = window.setInterval(async () => { try { const next = await getTask(task.task_id); setTask(next); if (next.result) { setResult(next.result); setMode('cfd') } if (next.status === 'succeeded' || next.status === 'failed') { setBusy(false); window.clearInterval(timer) } } catch (error) { setTask(prev => ({ ...prev, status: 'failed', message: error instanceof Error ? error.message : 'Network error' })); setBusy(false); window.clearInterval(timer) } }, 700)
+    return () => window.clearInterval(timer)
+  }, [task.task_id, task.status])
+
+  const run = async () => { setBusy(true); setResult(undefined); setTask({ ...emptyTask, status: 'queued', message: 'Submitting case' }); try { const id = await startSimulation(config); setTask({ ...emptyTask, task_id: id, status: 'queued', message: 'Queued on worker' }) } catch (error) { setBusy(false); setTask({ ...emptyTask, status: 'failed', message: error instanceof Error ? error.message : 'Unable to reach API' }) } }
+  const saveSnapshot = () => { if (result) setSnapshots(current => [...current, result]) }
+  const reset = () => { setConfig(defaultConfig); setResult(undefined); setTask(emptyTask); setMode('layout'); setClip(.5) }
+  const tempDelta = useMemo(() => result ? result.summary.gpu_max_c - result.summary.cpu_max_c : 0, [result])
+
+  return <div className="app-shell"><header className="topbar"><div className="brand"><div className="brand-mark"><Cpu size={18} /></div><div><strong>THERMO<span>ITX</span></strong><small>OPEN THERMAL WORKSPACE</small></div></div><div className="topbar-meta"><span className="connection"><span className="live-dot" /> ENGINE READY</span><span className="separator" /><span>CASE / S300-PRO-A4</span><button className="help-btn"><CircleHelp size={16} /></button></div></header><main className="workspace"><ControlPanel config={config} onChange={setConfig} /><section className="main-stage"><div className="stage-toolbar"><div className="view-tabs"><button className={mode === 'layout' ? 'active' : ''} onClick={() => setMode('layout')}><Box size={15} /> LAYOUT</button><button className={mode === 'cfd' ? 'active' : ''} onClick={() => setMode('cfd')}><Wind size={15} /> CFD FIELD</button></div><div className="stage-actions"><button onClick={reset} title="Reset model"><RotateCcw size={15} /></button><button title="Save configuration"><Save size={15} /></button></div></div><SceneView config={config} result={result} mode={mode} clip={clip} /><div className="clip-control"><Scissors size={15} /><span>CLIP X</span><input type="range" min="0" max="1" step=".01" value={clip} onChange={e => setClip(Number(e.target.value))} /><b>{Math.round(clip * 100)}%</b></div><div className="colorbar"><span>{result?.streamlines.temperature_range_c?.[1]?.toFixed(0) ?? 90}°</span><div /><span>{result?.streamlines.temperature_range_c?.[0]?.toFixed(0) ?? 25}°</span></div><ResultPanel result={result} task={task} snapshots={snapshots} onSnapshot={saveSnapshot} /><button className="run-button" disabled={!canRun} onClick={run}>{busy ? <><Sparkles className="spin" size={17} /> SOLVING CASE</> : <><Play size={17} fill="currentColor" /> RUN STEADY-STATE SIMULATION</>}</button>{snapshots.length > 0 && <div className="snapshot-strip"><span>SNAPSHOTS</span>{snapshots.map((item, index) => <div key={index}>S{String(index + 1).padStart(2, '0')} <b>{item.summary.cpu_max_c.toFixed(1)}° / {item.summary.gpu_max_c.toFixed(1)}°</b></div>)}<span className="delta">Δ GPU-CPU {tempDelta.toFixed(1)}°C</span></div>}</section></main><footer className="footer"><span><Layers size={13} /> MESH REFINEMENT L{config.refinement_level}</span><span><SlidersHorizontal size={13} /> {config.chassis.length_mm} × {config.chassis.width_mm} × {config.chassis.height_mm} mm</span><span>OPENFOAM / k-ω SST / buoyantSimpleFoam</span></footer></div>
+}

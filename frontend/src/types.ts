@@ -1,0 +1,8 @@
+export type Direction = 'exhaust' | 'intake'
+export interface FanConfig { rpm: number; direction: Direction; enabled: boolean }
+export interface SimulationRequest { chassis: { preset: string; length_mm: number; width_mm: number; height_mm: number; side_panel_open_area: number; cpu_duct: boolean }; thermal: { cpu_watts: number; gpu_watts: number; ambient_c: number }; hardware: { cpu_name: string; gpu_name: string; gpu_length_mm: number; gpu_width_mm: number; gpu_height_mm: number; cpu_fan_rpm: number; top_fans: FanConfig[] }; max_steps: number; refinement_level: number }
+export interface ResidualPoint { step: number; continuity: number; temperature: number; velocity: number }
+export interface Summary { cpu_avg_c: number; cpu_max_c: number; gpu_avg_c: number; gpu_max_c: number; enclosure_avg_c: number; mean_speed_mps: number; solver: string; case_dir: string }
+export interface StreamlinePayload { lines: number[][][]; temperature_range_c: number[]; units: string }
+export interface Result { summary: Summary; streamlines: StreamlinePayload }
+export interface TaskStatus { task_id: string; status: 'queued'|'running'|'succeeded'|'failed'; progress: number; message: string; residuals: ResidualPoint[]; result?: Result; error?: string }

@@ -1,0 +1,107 @@
+"""Validated inputs shared by the HTTP layer and the CFD engine."""
+from __future__ import annotations
+
+from typing import Literal
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+
+class Vec3(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    x: float
+    y: float
+    z: float
+
+
+class FanConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    rpm: int = Field(default=1600, ge=800, le=2200)
+    direction: Literal["exhaust", "intake"] = "exhaust"
+    enabled: bool = True
+
+
+class ChassisConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    preset: str = "Shiny Snake S300 Pro (top dual exhaust)"
+    length_mm: float = Field(default=312, ge=220, le=450)
+    width_mm: float = Field(default=135, ge=90, le=250)
+    height_mm: float = Field(default=193, ge=130, le=320)
+    side_panel_open_area: float = Field(default=0.42, ge=0.0, le=0.9)
+    cpu_duct: bool = True
+
+
+class ThermalConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    cpu_watts: float = Field(default=85, ge=45, le=120)
+    gpu_watts: float = Field(default=250, ge=150, le=320)
+    ambient_c: float = Field(default=25, ge=-20, le=60)
+
+
+class HardwareConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    cpu_name: str = "AXP90-X53"
+    gpu_name: str = "RTX 5070 Ti SFF"
+    gpu_length_mm: float = Field(default=304, ge=200, le=350)
+    gpu_width_mm: float = Field(default=126, ge=80, le=160)
+    gpu_height_mm: float = Field(default=50, ge=30, le=80)
+    cpu_fan_rpm: int = Field(default=1800, ge=800, le=3000)
+    top_fans: list[FanConfig] = Field(default_factory=lambda: [FanConfig(), FanConfig()])
+
+    @field_validator("top_fans")
+    @classmethod
+    def exactly_two_top_fans(cls, value: list[FanConfig]) -> list[FanConfig]:
+        if len(value) != 2:
+            raise ValueError("ThermoITX currently models exactly two top fans")
+        return value
+
+
+class SimulationRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    chassis: ChassisConfig = Field(default_factory=ChassisConfig)
+    thermal: ThermalConfig = Field(default_factory=ThermalConfig)
+    hardware: HardwareConfig = Field(default_factory=HardwareConfig)
+    max_steps: int = Field(default=800, ge=20, le=800)
+    refinement_level: int = Field(default=2, ge=1, le=4)
+
+
+class TaskAccepted(BaseModel):
+    task_id: str
+    status: Literal["queued"] = "queued"
+
+
+class ResidualPoint(BaseModel):
+    step: int
+    continuity: float
+    temperature: float
+    velocity: float
+
+
+class SimulationSummary(BaseModel):
+    cpu_avg_c: float
+    cpu_max_c: float
+    gpu_avg_c: float
+    gpu_max_c: float
+    enclosure_avg_c: float
+    mean_speed_mps: float
+    solver: str
+    case_dir: str
+
+
+class StreamlinePayload(BaseModel):
+    lines: list[list[list[float]]]
+    temperature_range_c: list[float]
+    units: Literal["m"] = "m"
+
+
+class SimulationResult(BaseModel):
+    summary: SimulationSummary
+    streamlines: StreamlinePayload
+
+
+class TaskStatus(BaseModel):
+    task_id: str
+    status: Literal["queued", "running", "succeeded", "failed"]
+    progress: int = 0
+    message: str = "Queued"
+    residuals: list[ResidualPoint] = Field(default_factory=list)
+    result: SimulationResult | None = None
+    error: str | None = None
