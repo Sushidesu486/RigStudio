@@ -198,15 +198,19 @@ gradSchemes { default cellLimited Gauss linear 1; }
 divSchemes
 {
     default none;
-    div(phi,U) bounded Gauss linearUpwind grad(U);
-    div(phi,T) bounded Gauss upwind;
-    div(phi,k) bounded Gauss upwind;
-    div(phi,omega) bounded Gauss upwind;
-    div((muEff*dev2(T(grad(U))))) Gauss linear;
+    div(phi,U) bounded Gauss limitedLinear 0.2;
+    energy bounded Gauss limitedLinear 0.2;
+    div(phi,K) $energy;
+    div(phi,h) $energy;
+    turbulence bounded Gauss limitedLinear 0.2;
+    div(phi,k) $turbulence;
+    div(phi,epsilon) $turbulence;
+    div(phi,omega) $turbulence;
+    div(((rho*nuEff)*dev2(T(grad(U))))) Gauss linear;
 }
-laplacianSchemes { default Gauss linear corrected; }
+laplacianSchemes { default Gauss linear orthogonal; }
 interpolationSchemes { default linear; }
-snGradSchemes { default corrected; }
+snGradSchemes { default orthogonal; }
 wallDist { method meshWave; }
 '''
 
@@ -214,8 +218,9 @@ wallDist { method meshWave; }
 def _fv_solution() -> str:
     return _header("fvSolution") + '''solvers
 {
-    p_rgh { solver GAMG; tolerance 1e-7; relTol 0.1; smoother GaussSeidel; }
+    p_rgh { solver GAMG; tolerance 1e-7; relTol 0.01; smoother DICGaussSeidel; }
     U { solver smoothSolver; smoother symGaussSeidel; tolerance 1e-8; relTol 0.1; }
+    h { solver smoothSolver; smoother symGaussSeidel; tolerance 1e-8; relTol 0.1; }
     T { solver smoothSolver; smoother symGaussSeidel; tolerance 1e-8; relTol 0.1; }
     k { solver smoothSolver; smoother symGaussSeidel; tolerance 1e-8; relTol 0.1; }
     omega { solver smoothSolver; smoother symGaussSeidel; tolerance 1e-8; relTol 0.1; }
@@ -230,6 +235,7 @@ SIMPLE
     {
         p_rgh 1e-4;
         U 1e-4;
+        h 1e-4;
         T 1e-4;
         k 1e-4;
         omega 1e-4;
@@ -237,6 +243,6 @@ SIMPLE
 }
 relaxationFactors
 {
-    equations { U 0.7; T 0.7; k 0.7; omega 0.7; }
+    equations { U 0.3; h 0.3; T 0.3; k 0.7; omega 0.7; }
 }
 '''
