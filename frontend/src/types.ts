@@ -18,3 +18,4 @@ export interface IsoSurface { level_c: number; vertices: number[][]; units: stri
 export interface StreamlinePayload { lines: number[][][]; temperature_range_c: number[]; isosurfaces: IsoSurface[]; units: string }
 export interface Result { summary: Summary; streamlines: StreamlinePayload }
 export interface TaskStatus { task_id: string; status: 'queued'|'running'|'succeeded'|'failed'; progress: number; message: string; residuals: ResidualPoint[]; result?: Result; error?: string }
+export interface Snapshot { result: Result; config: SimulationRequest; created_at: string }

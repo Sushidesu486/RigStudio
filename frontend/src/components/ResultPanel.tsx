@@ -1,7 +1,7 @@
 import { Activity, ArrowDownRight, Gauge, Thermometer } from 'lucide-react'
-import type { Result, TaskStatus } from '../types'
+import type { Result, Snapshot, TaskStatus } from '../types'
 
-export function ResultPanel({ result, task, snapshots, onSnapshot }: { result?: Result; task: TaskStatus; snapshots: Result[]; onSnapshot: () => void }) {
+export function ResultPanel({ result, task, snapshots, onSnapshot }: { result?: Result; task: TaskStatus; snapshots: Snapshot[]; onSnapshot: () => void }) {
   const summary = result?.summary
   const fieldTitle = task.status === 'succeeded' ? (summary?.converged === false ? 'Field ready' : 'Converged field') : task.status === 'failed' ? 'Solver error' : 'Waiting for field'
   const solverSub = summary ? `${summary.solver} · ${summary.mesh_cells?.toLocaleString() ?? '—'} cells · ${summary.iterations ?? '—'} iterations` : 'buoyantSimpleFoam'
