@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from pathlib import Path
 import json
+import os
 
 from .geometry_builder import GeometryBuilder, GeometryManifest
 from .model_assets import export_case_assets
@@ -19,6 +20,21 @@ class CaseGenerator:
             (case / folder).mkdir(parents=True, exist_ok=True)
         manifest = GeometryBuilder(self.request).write_stl(case / "constant/triSurface")
         self._write(case / "geometry.json", json.dumps(manifest.as_dict(), indent=2))
+        self._write(
+            case / "simulation_request.json",
+            self.request.model_dump_json(indent=2),
+        )
+        self._write(
+            case / "run_config.json",
+            json.dumps(
+                {
+                    "mesh_mode": os.getenv("THERMOITX_MESH_MODE", "block").lower(),
+                    "solver": "buoyantSimpleFoam",
+                    "openfoam_image": os.getenv("THERMOITX_OPENFOAM_IMAGE"),
+                },
+                indent=2,
+            ),
+        )
         export_case_assets(case, manifest)
         self._write(case / "system/blockMeshDict", _block_mesh(self.request))
         self._write(case / "system/topoSetDict", _topo_set(manifest))
@@ -55,14 +71,21 @@ def _block_mesh(r: SimulationRequest) -> str:
 
 
 def _snappy(manifest: GeometryManifest, r: SimulationRequest) -> str:
-    geometry = "\n".join(f'''    {p.name} {{ type triSurfaceMesh; name {p.name}; }}''' for p in manifest.parts)
-    refinement = "\n".join(
-        f"        {p.name} {{ mode inside; levels ((1E15 {r.refinement_level})); cellZone {p.name}; cellZoneInside inside; }}"
-        for p in manifest.parts
-        if "heat" in p.name or "fan" in p.name or "heatsink" in p.name
+    # Keep the outer chassis as the block-mesh boundary.  The closed component
+    # assets are the surfaces that snappy can safely use for refinement.
+    surfaces = (
+        ("cpu_volume.stl", "cpu_volume"),
+        ("gpu_volume.stl", "gpu_volume"),
+        ("psu_unit.stl", "psu_unit"),
+        ("a4_midplane.stl", "a4_midplane"),
     )
-    surfaces = "\n".join(f"        {p.name} {{ level ({r.refinement_level} {r.refinement_level}); patchInfo {{ type wall; }} }}" for p in manifest.parts)
-    return _header("snappyHexMeshDict") + f'''castellatedMesh true;\nsnap true;\naddLayers false;\ngeometry\n{{\n{geometry}\n}}\ncastellatedMeshControls\n{{\n    maxLocalCells 200000; maxGlobalCells 1000000; minRefinementCells 10;\n    nCellsBetweenLevels 3; resolveFeatureAngle 30;\n    refinementSurfaces\n    {{\n{surfaces}\n    }}\n    refinementRegions\n    {{\n{refinement}\n    }}\n    locationInMesh (0.01 0.01 0.01);\n    allowFreeStandingZoneFaces true;\n}}\nsnapControls {{ nSmoothPatch 3; tolerance 2.0; nSolveIter 30; nRelaxIter 5; }}\nmergeTolerance 1e-6;\n'''
+    geometry = "\n".join(f'''    {filename} {{ type triSurfaceMesh; name {name}; }}''' for filename, name in surfaces)
+    refinement = "\n".join(
+        f"        {name} {{ mode inside; levels ((1E15 {r.refinement_level})); }}"
+        for _, name in surfaces
+    )
+    refinement_surfaces = "\n".join(f"        {name} {{ level ({r.refinement_level} {r.refinement_level}); patchInfo {{ type wall; }} }}" for _, name in surfaces)
+    return _header("snappyHexMeshDict") + f'''castellatedMesh true;\nsnap true;\naddLayers false;\ngeometry\n{{\n{geometry}\n}}\ncastellatedMeshControls\n{{\n    maxLocalCells 200000; maxGlobalCells 1000000; minRefinementCells 10;\n    nCellsBetweenLevels 3; resolveFeatureAngle 30;\n    refinementSurfaces\n    {{\n{refinement_surfaces}\n    }}\n    refinementRegions\n    {{\n{refinement}\n    }}\n    locationInMesh (0.01 0.01 0.01);\n    allowFreeStandingZoneFaces true;\n}}\nsnapControls {{ nSmoothPatch 3; tolerance 2.0; nSolveIter 30; nRelaxIter 5; }}\nmergeTolerance 1e-6;\n'''
 
 
 
@@ -163,35 +186,35 @@ def _gravity() -> str:
 
 
 def _u_field() -> str:
-    return _header("U", "volVectorField") + '''dimensions [0 1 -1 0 0 0 0]; internalField uniform (0 0 0); boundaryField { walls { type noSlip; } }\n'''
+    return _header("U", "volVectorField") + '''dimensions [0 1 -1 0 0 0 0]; internalField uniform (0 0 0); boundaryField { walls { type noSlip; } ".*" { type noSlip; } }\n'''
 
 
 def _t_field(ambient: float) -> str:
-    return _header("T", "volScalarField") + f'''dimensions [0 0 0 1 0 0 0]; internalField uniform {ambient + 273.15:.3f}; boundaryField {{ walls {{ type zeroGradient; }} }}\n'''
+    return _header("T", "volScalarField") + f'''dimensions [0 0 0 1 0 0 0]; internalField uniform {ambient + 273.15:.3f}; boundaryField {{ walls {{ type zeroGradient; }} ".*" {{ type zeroGradient; }} }}\n'''
 
 
 def _p_field() -> str:
-    return _header("p_rgh", "volScalarField") + '''dimensions [1 -1 -2 0 0 0 0]; internalField uniform 0; boundaryField { walls { type fixedFluxPressure; value uniform 0; } }\n'''
+    return _header("p_rgh", "volScalarField") + '''dimensions [1 -1 -2 0 0 0 0]; internalField uniform 0; boundaryField { walls { type fixedFluxPressure; value uniform 0; } ".*" { type fixedFluxPressure; value uniform 0; } }\n'''
 
 
 def _p_absolute_field() -> str:
-    return _header("p", "volScalarField") + '''dimensions [1 -1 -2 0 0 0 0]; internalField uniform 1e5; boundaryField { walls { type calculated; value uniform 1e5; } }\n'''
+    return _header("p", "volScalarField") + '''dimensions [1 -1 -2 0 0 0 0]; internalField uniform 1e5; boundaryField { walls { type calculated; value uniform 1e5; } ".*" { type calculated; value uniform 1e5; } }\n'''
 
 
 def _alphat_field() -> str:
-    return _header("alphat", "volScalarField") + '''dimensions [1 -1 -1 0 0 0 0]; internalField uniform 0; boundaryField { walls { type compressible::alphatWallFunction; Prt 0.85; value uniform 0; } }\n'''
+    return _header("alphat", "volScalarField") + '''dimensions [1 -1 -1 0 0 0 0]; internalField uniform 0; boundaryField { walls { type compressible::alphatWallFunction; Prt 0.85; value uniform 0; } ".*" { type compressible::alphatWallFunction; Prt 0.85; value uniform 0; } }\n'''
 
 
 def _k_field() -> str:
-    return _header("k", "volScalarField") + '''dimensions [0 2 -2 0 0 0 0]; internalField uniform 0.01; boundaryField { walls { type kqRWallFunction; value uniform 0.01; } }\n'''
+    return _header("k", "volScalarField") + '''dimensions [0 2 -2 0 0 0 0]; internalField uniform 0.01; boundaryField { walls { type kqRWallFunction; value uniform 0.01; } ".*" { type kqRWallFunction; value uniform 0.01; } }\n'''
 
 
 def _omega_field() -> str:
-    return _header("omega", "volScalarField") + '''dimensions [0 0 -1 0 0 0 0]; internalField uniform 1; boundaryField { walls { type omegaWallFunction; value uniform 1; } }\n'''
+    return _header("omega", "volScalarField") + '''dimensions [0 0 -1 0 0 0 0]; internalField uniform 1; boundaryField { walls { type omegaWallFunction; value uniform 1; } ".*" { type omegaWallFunction; value uniform 1; } }\n'''
 
 
 def _nut_field() -> str:
-    return _header("nut", "volScalarField") + '''dimensions [0 2 -1 0 0 0 0]; internalField uniform 0; boundaryField { walls { type nutkWallFunction; value uniform 0; } }\n'''
+    return _header("nut", "volScalarField") + '''dimensions [0 2 -1 0 0 0 0]; internalField uniform 0; boundaryField { walls { type nutkWallFunction; value uniform 0; } ".*" { type nutkWallFunction; value uniform 0; } }\n'''
 
 
 def _fv_schemes() -> str:

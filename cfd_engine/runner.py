@@ -57,22 +57,33 @@ class SimulationRunner:
 
     def _run_openfoam(self, case_dir: Path, request: SimulationRequest, progress: ProgressCallback | None) -> None:
         image = os.getenv("THERMOITX_OPENFOAM_IMAGE")
+        mesh_mode = os.getenv("THERMOITX_MESH_MODE", "block").lower()
+        if mesh_mode not in {"block", "snappy"}:
+            raise ValueError("THERMOITX_MESH_MODE must be 'block' or 'snappy'")
         if image and shutil.which("docker"):
             cpus = os.getenv("THERMOITX_OPENFOAM_CPUS", "32")
             source = os.getenv("THERMOITX_OPENFOAM_BASHRC", "/opt/OpenFOAM-v2412/etc/bashrc")
             uid_gid = f"{os.getuid()}:{os.getgid()}"
+            mesh_commands = "blockMesh && "
+            if mesh_mode == "snappy":
+                mesh_commands += "snappyHexMesh -overwrite && "
+            mesh_commands += "topoSet && buoyantSimpleFoam"
             commands = [("OpenFOAM container", [
                 "docker", "run", "--rm", "--user", uid_gid, "--cpus", cpus,
                 "--entrypoint", "/bin/bash", "-v", f"{case_dir.resolve()}:/case",
                 "-w", "/case", image, "-lc",
-                f"source {shlex.quote(source)} && blockMesh && topoSet && buoyantSimpleFoam",
+                f"source {shlex.quote(source)} && {mesh_commands}",
             ])]
         else:
             commands = [
                 ("blockMesh", ["blockMesh", "-case", str(case_dir)]),
+            ]
+            if mesh_mode == "snappy":
+                commands.append(("snappyHexMesh", ["snappyHexMesh", "-overwrite", "-case", str(case_dir)]))
+            commands.extend([
                 ("topoSet", ["topoSet", "-case", str(case_dir)]),
                 ("buoyantSimpleFoam", ["buoyantSimpleFoam", "-case", str(case_dir)]),
-            ]
+            ])
         env = os.environ.copy()
         bashrc = os.getenv("OPENFOAM_BASHRC")
         log_parts: list[str] = []
