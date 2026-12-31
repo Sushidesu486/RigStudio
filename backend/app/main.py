@@ -29,6 +29,25 @@ def _request_dict(request: SimulationRequest) -> dict:
     return request.model_dump()
 
 
+def _enqueue(task_id: str, request_data: dict) -> None:
+    if os.getenv("THERMOITX_USE_CELERY", "0") == "1":
+        run_simulation.apply_async(args=[request_data], task_id=task_id)
+    else:
+        _executor.submit(execute_simulation, task_id, request_data)
+
+
+@app.on_event("startup")
+def recover_incomplete_tasks() -> None:
+    for task in store.recoverable():
+        task_id = task["task_id"]
+        request_data = task["request"]
+        store.update(task_id, status="queued", progress=0, message="Recovered after restart", error=None)
+        try:
+            _enqueue(task_id, request_data)
+        except Exception as exc:
+            store.update(task_id, status="failed", progress=100, message="Recovery failed", error=str(exc))
+
+
 @app.get("/api/health")
 def health() -> dict[str, str]:
     return {"status": "ok", "mode": "celery" if os.getenv("THERMOITX_USE_CELERY", "0") == "1" else "local-thread"}
@@ -44,17 +63,13 @@ def geometry_preview() -> dict:
 @app.post("/api/simulations", response_model=TaskAccepted, status_code=202)
 def create_simulation(request: SimulationRequest, background_tasks: BackgroundTasks) -> TaskAccepted:
     task_id = str(uuid.uuid4())
-    store.put(task_id, {"task_id": task_id, "status": "queued", "progress": 0, "message": "Queued", "residuals": []})
-    if os.getenv("THERMOITX_USE_CELERY", "0") == "1":
-        # Celery generates its own UUID. Passing the API id through headers keeps
-        # the public task id stable while the worker stores by the public id.
-        try:
-            run_simulation.apply_async(args=[_request_dict(request)], task_id=task_id)
-        except Exception as exc:
-            store.update(task_id, status="failed", progress=100, message="Queue unavailable", error=str(exc))
-            raise HTTPException(status_code=503, detail="Task queue unavailable") from exc
-    else:
-        _executor.submit(execute_simulation, task_id, _request_dict(request))
+    request_data = _request_dict(request)
+    store.put(task_id, {"task_id": task_id, "status": "queued", "progress": 0, "message": "Queued", "residuals": [], "request": request_data})
+    try:
+        _enqueue(task_id, request_data)
+    except Exception as exc:
+        store.update(task_id, status="failed", progress=100, message="Queue unavailable", error=str(exc))
+        raise HTTPException(status_code=503, detail="Task queue unavailable") from exc
     return TaskAccepted(task_id=task_id)
 
 
