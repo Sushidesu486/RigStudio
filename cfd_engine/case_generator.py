@@ -132,7 +132,23 @@ def _control_dict(r: SimulationRequest) -> str:
 
 
 def _thermo() -> str:
-    return _header("thermophysicalProperties") + '''thermoType { type hePsiThermo; mixture pureMixture; transport const; thermo hConst; equationOfState perfectGas; specie specie; energy sensibleEnthalpy; }\nmixture { specie { molWeight 28.96; } thermodynamics { Cp 1007; Hf 0; } transport { mu 1.8e-05; Pr 0.71; } }\n'''
+    return _header("thermophysicalProperties") + '''thermoType
+{
+    type heRhoThermo;
+    mixture pureMixture;
+    transport const;
+    thermo hConst;
+    equationOfState perfectGas;
+    specie specie;
+    energy sensibleEnthalpy;
+}
+mixture
+{
+    specie { molWeight 28.96; }
+    thermodynamics { Cp 1004.4; Hf 0; }
+    transport { mu 1.831e-05; Pr 0.705; }
+}
+'''
 
 
 def _turbulence() -> str:
