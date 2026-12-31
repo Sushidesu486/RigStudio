@@ -47,7 +47,7 @@ The response is `202 Accepted` with `{ "task_id": "uuid", "status": "queued" }`.
 
 ## Poll status
 
-`GET /api/tasks/{task_id}` returns the same task id, `status`, integer `progress`, human `message`, residual history and a result when complete. Each residual point has `{ "step", "continuity", "temperature", "velocity" }`.
+`GET /api/tasks/{task_id}` returns the same task id, `status`, integer `progress`, human `message`, residual history and a result when complete. Each residual point has `{ "step", "continuity", "temperature", "velocity" }`. The API stores the request alongside the task so a queued or running task can be requeued after a service restart.
 
 ## Result payload
 
