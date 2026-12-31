@@ -64,10 +64,16 @@ class SimulationRunner:
             cpus = os.getenv("THERMOITX_OPENFOAM_CPUS", "32")
             source = os.getenv("THERMOITX_OPENFOAM_BASHRC", "/opt/OpenFOAM-v2412/etc/bashrc")
             uid_gid = f"{os.getuid()}:{os.getgid()}"
-            mesh_commands = "blockMesh && "
             if mesh_mode == "snappy":
-                mesh_commands += "snappyHexMesh -overwrite && "
-            mesh_commands += "topoSet && buoyantSimpleFoam"
+                mesh_commands = (
+                    "set -o pipefail; "
+                    "run_case() { blockMesh && snappyHexMesh -overwrite && topoSet && buoyantSimpleFoam; }; "
+                    "run_case 2>&1 | tee /case/attempt-1.log || "
+                    "{ if grep -q 'Bad token' /case/attempt-1.log; then "
+                    "rm -rf constant/polyMesh && run_case; else exit 1; fi; }"
+                )
+            else:
+                mesh_commands = "blockMesh && topoSet && buoyantSimpleFoam"
             commands = [("OpenFOAM container", [
                 "docker", "run", "--rm", "--user", uid_gid, "--cpus", cpus,
                 "--entrypoint", "/bin/bash", "-v", f"{case_dir.resolve()}:/case",

@@ -3,6 +3,8 @@ from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
 import os
+from pathlib import Path
+import shutil
 import uuid
 
 from fastapi import BackgroundTasks, FastAPI, HTTPException
@@ -41,6 +43,8 @@ def recover_incomplete_tasks() -> None:
     for task in store.recoverable():
         task_id = task["task_id"]
         request_data = task["request"]
+        data_dir = Path(os.getenv("THERMOITX_DATA_DIR", ".thermoitx-data"))
+        shutil.rmtree(data_dir / task_id, ignore_errors=True)
         store.update(task_id, status="queued", progress=0, message="Recovered after restart", error=None)
         try:
             _enqueue(task_id, request_data)
