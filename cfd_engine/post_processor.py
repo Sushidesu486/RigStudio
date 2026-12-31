@@ -107,7 +107,7 @@ def _solver_metadata(case: Path) -> dict[str, Any]:
     if not log_path.exists():
         return {}
     text = log_path.read_text(encoding="utf-8", errors="replace")
-    cell_match = re.findall(r"\bcells:\s*(\d+)", text)
+    cell_match = re.findall(r"\bn?cells:\s*(\d+)", text, flags=re.IGNORECASE)
     iteration_match = re.findall(r"\bTime\s*=\s*(\d+)", text)
     return {
         "mesh_cells": int(cell_match[-1]) if cell_match else None,
