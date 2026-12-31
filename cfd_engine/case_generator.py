@@ -27,6 +27,7 @@ class CaseGenerator:
         self._write(case / "system/fvSolution", _fv_solution())
         self._write(case / "constant/thermophysicalProperties", _thermo())
         self._write(case / "constant/turbulenceProperties", _turbulence())
+        self._write(case / "constant/g", _gravity())
         self._write(case / "0/U", _u_field())
         self._write(case / "0/T", _t_field(self.request.thermal.ambient_c))
         self._write(case / "0/p", _p_absolute_field())
@@ -48,7 +49,7 @@ def _header(obj: str, cls: str = "dictionary") -> str:
 
 def _block_mesh(r: SimulationRequest) -> str:
     l, w, h = (r.chassis.length_mm / 1000, r.chassis.width_mm / 1000, r.chassis.height_mm / 1000)
-    return _header("blockMeshDict") + f'''convertToMeters 1;\nvertices\n(\n    (0 0 0) ({l:.6f} 0 0) ({l:.6f} {w:.6f} 0) (0 {w:.6f} 0)\n    (0 0 {h:.6f}) ({l:.6f} 0 {h:.6f}) ({l:.6f} {w:.6f} {h:.6f}) (0 {w:.6f} {h:.6f})\n);\nblocks\n(\n    hex (0 1 2 3 4 5 6 7) (62 27 38) simpleGrading (1 1 1)\n);\nedges ();\nboundary\n(\n    walls {{ type wall; faces ((0 3 2 1) (4 5 6 7) (0 1 5 4) (1 2 6 5) (2 3 7 6) (3 0 4 7)); }}\n);\nmergePatchPairs ();\n'''
+    return _header("blockMeshDict") + f'''scale 1;\nvertices\n(\n    (0 0 0) ({l:.6f} 0 0) ({l:.6f} {w:.6f} 0) (0 {w:.6f} 0)\n    (0 0 {h:.6f}) ({l:.6f} 0 {h:.6f}) ({l:.6f} {w:.6f} {h:.6f}) (0 {w:.6f} {h:.6f})\n);\nblocks\n(\n    hex (0 1 2 3 4 5 6 7) (62 27 38) simpleGrading (1 1 1)\n);\nedges ();\nboundary\n(\n    walls {{ type wall; faces ((0 3 2 1) (4 5 6 7) (0 1 5 4) (1 2 6 5) (2 3 7 6) (3 0 4 7)); }}\n);\nmergePatchPairs ();\n'''
 
 
 def _snappy(manifest: GeometryManifest, r: SimulationRequest) -> str:
@@ -153,6 +154,10 @@ mixture
 
 def _turbulence() -> str:
     return _header("turbulenceProperties") + '''simulationType RAS;\nRAS { RASModel kOmegaSST; turbulence on; printCoeffs on; }\n'''
+
+
+def _gravity() -> str:
+    return _header("g", "uniformDimensionedVectorField") + '''dimensions [0 1 -2 0 0 0 0]; value (0 0 -9.81);\n'''
 
 
 def _u_field() -> str:
