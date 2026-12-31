@@ -13,7 +13,7 @@ export interface SimulationRequest {
   max_steps: number; refinement_level: number
 }
 export interface ResidualPoint { step: number; continuity: number; temperature: number; velocity: number }
-export interface Summary { cpu_avg_c: number; cpu_max_c: number; gpu_avg_c: number; gpu_max_c: number; enclosure_avg_c: number; mean_speed_mps: number; solver: string; case_dir: string }
+export interface Summary { cpu_avg_c: number; cpu_max_c: number; gpu_avg_c: number; gpu_max_c: number; enclosure_avg_c: number; mean_speed_mps: number; solver: string; case_dir: string; mesh_cells?: number | null; iterations?: number | null; converged?: boolean | null; temperature_unit?: 'C'; speed_unit?: 'm/s' }
 export interface IsoSurface { level_c: number; vertices: number[][]; units: string }
 export interface StreamlinePayload { lines: number[][][]; temperature_range_c: number[]; isosurfaces: IsoSurface[]; units: string }
 export interface Result { summary: Summary; streamlines: StreamlinePayload }

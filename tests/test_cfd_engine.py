@@ -41,3 +41,11 @@ def test_demo_post_processor_payload(tmp_path: Path):
     assert result.summary.cpu_max_c > result.summary.cpu_avg_c
     assert len(result.streamlines.lines[0][0]) == 4
     assert len(result.streamlines.isosurfaces) == 3
+
+
+def test_solver_metadata_is_preserved(tmp_path: Path):
+    tmp_path.joinpath("solver.log").write_text("cells: 63612\nTime = 800\nSIMPLE solution converged\n")
+    result = PostProcessor(SimulationRequest()).process(tmp_path, "buoyantSimpleFoam")
+    assert result.summary.mesh_cells == 63612
+    assert result.summary.iterations == 800
+    assert result.summary.converged is True

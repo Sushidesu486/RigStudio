@@ -93,6 +93,11 @@ class SimulationSummary(BaseModel):
     mean_speed_mps: float
     solver: str
     case_dir: str
+    mesh_cells: int | None = None
+    iterations: int | None = None
+    converged: bool | None = None
+    temperature_unit: Literal["C"] = "C"
+    speed_unit: Literal["m/s"] = "m/s"
 
 
 class IsoSurfacePayload(BaseModel):

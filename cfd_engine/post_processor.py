@@ -5,6 +5,7 @@ from pathlib import Path
 import json
 import math
 import random
+import re
 from typing import Any
 
 from .geometry_builder import GeometryBuilder
@@ -46,6 +47,7 @@ class PostProcessor:
                 mean_speed_mps=float((cell_velocities ** 2).sum(axis=1).mean() ** 0.5),
                 solver=solver,
                 case_dir=str(case),
+                **_solver_metadata(case),
             )
             return SimulationResult(summary=summary, streamlines=_streamlines_from_mesh(field, temperatures))
         except Exception:
@@ -65,6 +67,7 @@ class PostProcessor:
             mean_speed_mps=round(0.65 + sum(f.rpm for fan_bank in (self.request.hardware.top_fans, self.request.hardware.bottom_fans) for f in fan_bank) / 7000, 3),
             solver=solver,
             case_dir=str(case),
+            **_solver_metadata(case),
         )
         return SimulationResult(summary=summary, streamlines=_synthetic_streamlines(self.request, summary))
 
@@ -96,6 +99,21 @@ def _synthetic_streamlines(request: SimulationRequest, summary: SimulationSummar
         temperature_range_c=[round(temperature_min, 2), round(temperature_max, 2)],
         isosurfaces=_synthetic_isosurfaces(request, temperature_min, temperature_max),
     )
+
+
+def _solver_metadata(case: Path) -> dict[str, Any]:
+    """Read lightweight run metadata without making the result depend on log format."""
+    log_path = case / "solver.log"
+    if not log_path.exists():
+        return {}
+    text = log_path.read_text(encoding="utf-8", errors="replace")
+    cell_match = re.findall(r"\bcells:\s*(\d+)", text)
+    iteration_match = re.findall(r"\bTime\s*=\s*(\d+)", text)
+    return {
+        "mesh_cells": int(cell_match[-1]) if cell_match else None,
+        "iterations": int(iteration_match[-1]) if iteration_match else None,
+        "converged": "SIMPLE solution converged" in text,
+    }
 
 
 def _synthetic_isosurfaces(request: SimulationRequest, minimum: float, maximum: float) -> list[IsoSurfacePayload]:
