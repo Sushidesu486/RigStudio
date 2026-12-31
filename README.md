@@ -28,7 +28,7 @@ pip install -e '.[dev]'
 uvicorn backend.app.main:app --reload --port 8000
 ```
 
-The worker uses `OPENFOAM_BASHRC` and `THERMOITX_DEMO_MODE` to select the real solver or a synthetic result. Set `THERMOITX_DEMO_MODE=0` inside an image containing `buoyantSimpleFoam` to run the full case pipeline.
+The worker uses `OPENFOAM_BASHRC`, `THERMOITX_DEMO_MODE`, and `THERMOITX_MESH_MODE` to select the solver path. Set `THERMOITX_DEMO_MODE=0` inside an image containing `buoyantSimpleFoam` to run the full case pipeline. `THERMOITX_MESH_MODE=snappy` runs `blockMesh`, `snappyHexMesh`, `topoSet`, and `buoyantSimpleFoam`, while `block` keeps the coarse validated path for quick local checks.
 
 ## API contract
 

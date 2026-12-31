@@ -64,7 +64,7 @@ The response is `202 Accepted` with `{ "task_id": "uuid", "status": "queued" }`.
     "mean_speed_mps": 1.29,
     "solver": "buoyantSimpleFoam",
     "case_dir": "/data/<task_id>",
-    "mesh_cells": 63612,
+    "mesh_cells": 393157,
     "iterations": 800,
     "converged": false,
     "temperature_unit": "C",
@@ -85,7 +85,7 @@ The last coordinate in every streamline vertex is temperature in Celsius. The fi
 
 1. FastAPI validates the request with Pydantic and stores a queued task record.
 2. Celery dispatches to Redis when `THERMOITX_USE_CELERY=1`. Source checkout development uses a two-thread executor with the same task interface.
-3. `GeometryBuilder` writes named ASCII STL files and `CaseGenerator` exports fitted glTF surface copies with a `component_assets.json` trace.
-4. `CaseGenerator` writes `blockMeshDict`, `topoSetDict`, `snappyHexMeshDict`, `fvOptions`, fields and control functions. The production runner currently uses the validated `blockMesh` plus `topoSet` fluid-domain path.
+3. `GeometryBuilder` writes named ASCII STL files and `CaseGenerator` exports fitted glTF surface copies with a `component_assets.json` trace. It also records the validated request and mesh mode in `simulation_request.json` and `run_config.json`.
+4. `CaseGenerator` writes `blockMeshDict`, `snappyHexMeshDict`, `topoSetDict`, `fvOptions`, fields and control functions. Production uses `snappyHexMesh` around the CPU and GPU surfaces, followed by `topoSet` source zones.
 5. `SimulationRunner` runs `buoyantSimpleFoam` in the OpenFOAM v2412 container on a700, streams iteration progress and residuals, and keeps the deterministic implementation as a fallback.
 6. `PostProcessor` uses `pyvista.OpenFOAMReader` for real fields, extracts region statistics from the shared geometry manifest, and exports the compact summary, streamlines and isosurfaces.

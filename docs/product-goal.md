@@ -37,11 +37,11 @@ RigStudio 是一个面向 S300 Pro 小型机箱的热设计工作台。用户在
 
 ### 当前阶段
 
-参数化流体域、体积热源、风扇动量源、真实 OpenFOAM 后端、PyVista 后处理和 GLB 到 STL 的 case 资产导出已经具备。
+参数化流体域、GLB 表面细化、体积热源、风扇动量源、真实 OpenFOAM 后端、PyVista 后处理和 GLB 到 STL 的 case 资产导出已经具备。a700 生产服务默认使用 `snappyHexMesh`。
 
 ### 下一阶段
 
-验证 CPU、GPU 和机箱表面参与 `snappyHexMesh`，再引入固体区域和共轭传热。随后用真实散热器鳍片、风扇 PQ 曲线和机箱开孔边界替换当前的工程近似。
+验证 CPU、GPU 和机箱表面参与更细的 `snappyHexMesh` 局部网格，再引入固体区域和共轭传热。随后用真实散热器鳍片、风扇 PQ 曲线和机箱开孔边界替换当前的工程近似。
 
 ### 最终阶段
 
