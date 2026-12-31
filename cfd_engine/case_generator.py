@@ -71,21 +71,15 @@ def _block_mesh(r: SimulationRequest) -> str:
 
 
 def _snappy(manifest: GeometryManifest, r: SimulationRequest) -> str:
-    # Keep the outer chassis as the block-mesh boundary.  The closed component
-    # assets are the surfaces that snappy can safely use for refinement.
+    # Keep the outer chassis as the block-mesh boundary.  Raw glTF surfaces
+    # refine the fluid mesh without removing the box-based source cells.
     surfaces = (
-        ("cpu_volume.stl", "cpu_volume"),
-        ("gpu_volume.stl", "gpu_volume"),
-        ("psu_unit.stl", "psu_unit"),
-        ("a4_midplane.stl", "a4_midplane"),
+        ("cpu_model.stl", "cpu_model"),
+        ("gpu_model.stl", "gpu_model"),
     )
     geometry = "\n".join(f'''    {filename} {{ type triSurfaceMesh; name {name}; }}''' for filename, name in surfaces)
-    refinement = "\n".join(
-        f"        {name} {{ mode inside; levels ((1E15 {r.refinement_level})); }}"
-        for _, name in surfaces
-    )
     refinement_surfaces = "\n".join(f"        {name} {{ level ({r.refinement_level} {r.refinement_level}); patchInfo {{ type wall; }} }}" for _, name in surfaces)
-    return _header("snappyHexMeshDict") + f'''castellatedMesh true;\nsnap true;\naddLayers false;\ngeometry\n{{\n{geometry}\n}}\ncastellatedMeshControls\n{{\n    maxLocalCells 200000; maxGlobalCells 1000000; minRefinementCells 10;\n    nCellsBetweenLevels 3; resolveFeatureAngle 30; features ();\n    refinementSurfaces\n    {{\n{refinement_surfaces}\n    }}\n    refinementRegions\n    {{\n{refinement}\n    }}\n    locationInMesh (0.01 0.01 0.01);\n    allowFreeStandingZoneFaces true;\n}}\nsnapControls {{ nSmoothPatch 3; tolerance 2.0; nSolveIter 30; nRelaxIter 5; }}\naddLayersControls {{ relativeSizes true; layers {{ }} expansionRatio 1.0 finalLayerThickness 0.3 minThickness 0.1 nGrow 0 featureAngle 60 slipFeatureAngle 30 nRelaxIter 3 nSmoothSurfaceNormals 1 nSmoothNormals 3 nSmoothThickness 10 maxFaceThicknessRatio 0.5 maxThicknessToMedialRatio 0.3 minMedialAxisAngleForConcave 90 nBufferCellsNoExtrude 0 nLayerIter 50; }}\nmeshQualityControls\n{{\n    maxNonOrtho 65;\n    maxBoundarySkewness 20;\n    maxInternalSkewness 4;\n    maxConcave 80;\n    minVol 1e-13;\n    minTetQuality 1e-9;\n    minArea -1;\n    minTwist 0.02;\n    minDeterminant 0.001;\n    minFaceWeight 0.02;\n    minVolRatio 0.01;\n    minTriangleTwist -1;\n    nSmoothScale 4;\n    errorReduction 0.75;\n}}\nmergeTolerance 1e-6;\n'''
+    return _header("snappyHexMeshDict") + f'''castellatedMesh true;\nsnap true;\naddLayers false;\ngeometry\n{{\n{geometry}\n}}\ncastellatedMeshControls\n{{\n    maxLocalCells 200000; maxGlobalCells 1000000; minRefinementCells 10;\n    nCellsBetweenLevels 3; resolveFeatureAngle 30; features ();\n    refinementSurfaces\n    {{\n{refinement_surfaces}\n    }}\n    refinementRegions {{ }}\n    locationInMesh (0.01 0.01 0.01);\n    allowFreeStandingZoneFaces true;\n}}\nsnapControls {{ nSmoothPatch 3; tolerance 2.0; nSolveIter 30; nRelaxIter 5; }}\naddLayersControls {{ relativeSizes true; layers {{ }} expansionRatio 1.0 finalLayerThickness 0.3 minThickness 0.1 nGrow 0 featureAngle 60 slipFeatureAngle 30 nRelaxIter 3 nSmoothSurfaceNormals 1 nSmoothNormals 3 nSmoothThickness 10 maxFaceThicknessRatio 0.5 maxThicknessToMedialRatio 0.3 minMedialAxisAngleForConcave 90 nBufferCellsNoExtrude 0 nLayerIter 50; }}\nmeshQualityControls\n{{\n    maxNonOrtho 65;\n    maxBoundarySkewness 20;\n    maxInternalSkewness 4;\n    maxConcave 80;\n    minVol 1e-13;\n    minTetQuality 1e-9;\n    minArea -1;\n    minTwist 0.02;\n    minDeterminant 0.001;\n    minFaceWeight 0.02;\n    minVolRatio 0.01;\n    minTriangleTwist -1;\n    nSmoothScale 4;\n    errorReduction 0.75;\n}}\nmergeTolerance 1e-6;\n'''
 
 
 
@@ -154,7 +148,7 @@ def _topo_set(manifest: GeometryManifest) -> str:
 
 
 def _control_dict(r: SimulationRequest) -> str:
-    return _header("controlDict") + f'''application     buoyantSimpleFoam;\nstartFrom       startTime; startTime 0; stopAt endTime; endTime {r.max_steps}; deltaT 1;\nwriteControl    timeStep; writeInterval 100; purgeWrite 0;\nwriteFormat     ascii; writePrecision 8;\nfunctions\n{{\n    residuals {{ type residuals; libs ("libutilityFunctionObjects.so"); fields (U T p_rgh); }}\n    convergence {{ type solverInfo; libs ("libutilityFunctionObjects.so"); fields (U T p_rgh); writeResidualFields false; }}\n}}\n'''
+    return _header("controlDict") + f'''application     buoyantSimpleFoam;\nstartFrom       startTime; startTime 0; stopAt endTime; endTime {r.max_steps}; deltaT 1;\nwriteControl    timeStep; writeInterval 100; purgeWrite 0;\nwriteFormat     ascii; writePrecision 8;\nfunctions\n{{\n    convergence {{ type solverInfo; libs ("libutilityFunctionObjects.so"); fields (U T p_rgh); writeResidualFields false; }}\n}}\n'''
 
 
 def _thermo() -> str:
