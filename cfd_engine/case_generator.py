@@ -5,6 +5,7 @@ from pathlib import Path
 import json
 
 from .geometry_builder import GeometryBuilder, GeometryManifest
+from .model_assets import export_case_assets
 from .schemas import SimulationRequest
 
 
@@ -18,6 +19,7 @@ class CaseGenerator:
             (case / folder).mkdir(parents=True, exist_ok=True)
         manifest = GeometryBuilder(self.request).write_stl(case / "constant/triSurface")
         self._write(case / "geometry.json", json.dumps(manifest.as_dict(), indent=2))
+        export_case_assets(case, manifest)
         self._write(case / "system/blockMeshDict", _block_mesh(self.request))
         self._write(case / "system/topoSetDict", _topo_set(manifest))
         self._write(case / "system/snappyHexMeshDict", _snappy(manifest, self.request))

@@ -1,4 +1,5 @@
 from pathlib import Path
+import json
 
 from cfd_engine.case_generator import CaseGenerator
 from cfd_engine.geometry_builder import GeometryBuilder
@@ -29,6 +30,8 @@ def test_case_contains_dynamic_sources(tmp_path: Path):
     assert (case / "0" / "T").exists()
     assert (case / "0" / "p").exists()
     assert (case / "0" / "alphat").exists()
+    assets = json.loads((case / "component_assets.json").read_text())
+    assert {asset["name"] for asset in assets} == {"chassis", "cpu", "gpu"}
 
 
 def test_demo_post_processor_payload(tmp_path: Path):
