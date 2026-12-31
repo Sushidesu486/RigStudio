@@ -124,11 +124,13 @@ psuHeat
 def _topo_set(manifest: GeometryManifest) -> str:
     actions: list[str] = []
     names = {"cpu_heat_source", "gpu_heat_source", "psu_heat_source", "top_fan_1", "top_fan_2", "bottom_fan_1", "bottom_fan_2"}
+    source_margin = 5.0 if os.getenv("THERMOITX_MESH_MODE", "block").lower() == "snappy" else 0.0
     for part in manifest.parts:
         if part.name not in names:
             continue
-        ox, oy, oz = (value / 1000 for value in part.origin_mm)
-        sx, sy, sz = (value / 1000 for value in part.size_mm)
+        margin = source_margin if "heat_source" in part.name else 0.0
+        ox, oy, oz = ((value - margin) / 1000 for value in part.origin_mm)
+        sx, sy, sz = ((value + 2 * margin) / 1000 for value in part.size_mm)
         x2, y2, z2 = ox + sx, oy + sy, oz + sz
         actions.append(f'''    {{
         name {part.name};
