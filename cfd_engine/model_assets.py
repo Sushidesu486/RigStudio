@@ -29,6 +29,7 @@ class AssetRecord:
     volume_output: str | None = None
     volume_triangles: int = 0
     volume_watertight: bool = False
+    volume_method: str | None = None
     sha256: str | None = None
     error: str | None = None
 
@@ -44,6 +45,7 @@ class AssetRecord:
             "volume_output": self.volume_output,
             "volume_triangles": self.volume_triangles,
             "volume_watertight": self.volume_watertight,
+            "volume_method": self.volume_method,
             "sha256": self.sha256,
             "error": self.error,
         }
@@ -75,9 +77,11 @@ def export_case_assets(case_dir: str | Path, manifest: GeometryManifest) -> list
             volume_output = None
             volume_triangles = 0
             volume_watertight = False
+            volume_method = None
             if name in {"cpu", "gpu"}:
                 volume_path = output_dir / f"{name}_volume.stl"
-                volume_mesh = mesh if watertight else mesh.convex_hull
+                volume_mesh = mesh if watertight else _closed_bounds_mesh(mesh)
+                volume_method = "source" if watertight else "axis-aligned-bounds"
                 volume_bytes = volume_mesh.export(file_type="stl")
                 volume_path.write_bytes(volume_bytes if isinstance(volume_bytes, bytes) else volume_bytes.encode("ascii"))
                 volume_output = str(volume_path.relative_to(case))
@@ -94,6 +98,7 @@ def export_case_assets(case_dir: str | Path, manifest: GeometryManifest) -> list
                 volume_output=volume_output,
                 volume_triangles=volume_triangles,
                 volume_watertight=volume_watertight,
+                volume_method=volume_method,
                 sha256=_sha256(source),
             ))
         except Exception as exc:  # pragma: no cover - asset failures are recorded for inspection
@@ -120,6 +125,15 @@ def _fit_and_export(source: Path, output: Path, part: BoxPart, rotation_x: float
     exported = mesh.export(file_type="stl")
     output.write_bytes(exported if isinstance(exported, bytes) else exported.encode("ascii"))
     return mesh, int(len(mesh.faces)), bool(mesh.is_watertight)
+
+
+def _closed_bounds_mesh(mesh: Any) -> Any:
+    import numpy as np
+    import trimesh
+
+    center = np.asarray(mesh.bounding_box.centroid, dtype=float)
+    transform = trimesh.transformations.translation_matrix(center)
+    return trimesh.creation.box(extents=np.asarray(mesh.extents, dtype=float), transform=transform)
 
 
 def _sha256(path: Path) -> str:
