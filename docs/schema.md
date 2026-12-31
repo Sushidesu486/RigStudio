@@ -62,8 +62,13 @@ The response is `202 Accepted` with `{ "task_id": "uuid", "status": "queued" }`.
     "gpu_max_c": 100.0,
     "enclosure_avg_c": 33.38,
     "mean_speed_mps": 1.29,
-    "solver": "synthetic-demo",
-    "case_dir": "/data/<task_id>"
+    "solver": "buoyantSimpleFoam",
+    "case_dir": "/data/<task_id>",
+    "mesh_cells": 63612,
+    "iterations": 800,
+    "converged": false,
+    "temperature_unit": "C",
+    "speed_unit": "m/s"
   },
   "streamlines": {
     "lines": [[[0.04, 0.02, 0.01, 27.4], [0.041, 0.02, 0.015, 28.1]]],
@@ -80,7 +85,7 @@ The last coordinate in every streamline vertex is temperature in Celsius. The fi
 
 1. FastAPI validates the request with Pydantic and stores a queued task record.
 2. Celery dispatches to Redis when `THERMOITX_USE_CELERY=1`. Source checkout development uses a two-thread executor with the same task interface.
-3. `GeometryBuilder` writes named ASCII STL files to `constant/triSurface`.
-4. `CaseGenerator` writes `blockMeshDict`, `snappyHexMeshDict`, `fvOptions`, fields and control functions.
-5. `SimulationRunner` executes `blockMesh`, `snappyHexMesh`, and `buoyantSimpleFoam` when available. Demo mode emits deterministic residuals and a synthetic field.
-6. `PostProcessor` uses `pyvista.OpenFOAMReader` when result fields exist and exports the compact summary and streamline JSON.
+3. `GeometryBuilder` writes named ASCII STL files and `CaseGenerator` exports fitted glTF surface copies with a `component_assets.json` trace.
+4. `CaseGenerator` writes `blockMeshDict`, `topoSetDict`, `snappyHexMeshDict`, `fvOptions`, fields and control functions. The production runner currently uses the validated `blockMesh` plus `topoSet` fluid-domain path.
+5. `SimulationRunner` runs `buoyantSimpleFoam` in the OpenFOAM v2412 container on a700, streams iteration progress and residuals, and keeps the deterministic implementation as a fallback.
+6. `PostProcessor` uses `pyvista.OpenFOAMReader` for real fields, extracts region statistics from the shared geometry manifest, and exports the compact summary, streamlines and isosurfaces.
