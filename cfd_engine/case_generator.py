@@ -129,7 +129,7 @@ def _topo_set(manifest: GeometryManifest) -> str:
 
 
 def _control_dict(r: SimulationRequest) -> str:
-    return _header("controlDict") + f'''application     buoyantSimpleFoam;\nstartFrom       startTime; startTime 0; stopAt endTime; endTime {r.max_steps}; deltaT 1;\nwriteControl    timeStep; writeInterval 100; purgeWrite 0;\nwriteFormat     ascii; writePrecision 8;\nfunctions\n{{\n    residuals {{ type residuals; libs ("libutilityFunctionObjects.so"); fields (U T p_rgh); }}\n    convergence {{ type solverInfo; libs ("libutilityFunctionObjects.so"); writeResidualFields false; }}\n}}\n'''
+    return _header("controlDict") + f'''application     buoyantSimpleFoam;\nstartFrom       startTime; startTime 0; stopAt endTime; endTime {r.max_steps}; deltaT 1;\nwriteControl    timeStep; writeInterval 100; purgeWrite 0;\nwriteFormat     ascii; writePrecision 8;\nfunctions\n{{\n    residuals {{ type residuals; libs ("libutilityFunctionObjects.so"); fields (U T p_rgh); }}\n    convergence {{ type solverInfo; libs ("libutilityFunctionObjects.so"); fields (U T p_rgh); writeResidualFields false; }}\n}}\n'''
 
 
 def _thermo() -> str:
