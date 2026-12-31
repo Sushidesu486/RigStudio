@@ -26,6 +26,9 @@ class AssetRecord:
     size_mm: tuple[float, float, float]
     triangles: int = 0
     watertight: bool = False
+    volume_output: str | None = None
+    volume_triangles: int = 0
+    volume_watertight: bool = False
     sha256: str | None = None
     error: str | None = None
 
@@ -38,6 +41,9 @@ class AssetRecord:
             "size_mm": list(self.size_mm),
             "triangles": self.triangles,
             "watertight": self.watertight,
+            "volume_output": self.volume_output,
+            "volume_triangles": self.volume_triangles,
+            "volume_watertight": self.volume_watertight,
             "sha256": self.sha256,
             "error": self.error,
         }
@@ -65,7 +71,18 @@ def export_case_assets(case_dir: str | Path, manifest: GeometryManifest) -> list
             records.append(AssetRecord(name, str(source), None, part.origin_mm, part.size_mm, error="source asset missing"))
             continue
         try:
-            triangles, watertight = _fit_and_export(source, output, part, rotation_x)
+            mesh, triangles, watertight = _fit_and_export(source, output, part, rotation_x)
+            volume_output = None
+            volume_triangles = 0
+            volume_watertight = False
+            if name in {"cpu", "gpu"}:
+                volume_path = output_dir / f"{name}_volume.stl"
+                volume_mesh = mesh if watertight else mesh.convex_hull
+                volume_bytes = volume_mesh.export(file_type="stl")
+                volume_path.write_bytes(volume_bytes if isinstance(volume_bytes, bytes) else volume_bytes.encode("ascii"))
+                volume_output = str(volume_path.relative_to(case))
+                volume_triangles = int(len(volume_mesh.faces))
+                volume_watertight = bool(volume_mesh.is_watertight)
             records.append(AssetRecord(
                 name=name,
                 source=str(source.relative_to(source_root.parent.parent)),
@@ -74,6 +91,9 @@ def export_case_assets(case_dir: str | Path, manifest: GeometryManifest) -> list
                 size_mm=part.size_mm,
                 triangles=triangles,
                 watertight=watertight,
+                volume_output=volume_output,
+                volume_triangles=volume_triangles,
+                volume_watertight=volume_watertight,
                 sha256=_sha256(source),
             ))
         except Exception as exc:  # pragma: no cover - asset failures are recorded for inspection
@@ -82,7 +102,7 @@ def export_case_assets(case_dir: str | Path, manifest: GeometryManifest) -> list
     return records
 
 
-def _fit_and_export(source: Path, output: Path, part: BoxPart, rotation_x: float) -> tuple[int, bool]:
+def _fit_and_export(source: Path, output: Path, part: BoxPart, rotation_x: float) -> tuple[Any, int, bool]:
     import numpy as np
     import trimesh
 
@@ -99,7 +119,7 @@ def _fit_and_export(source: Path, output: Path, part: BoxPart, rotation_x: float
     mesh.apply_translation(target_origin + target_size / 2.0)
     exported = mesh.export(file_type="stl")
     output.write_bytes(exported if isinstance(exported, bytes) else exported.encode("ascii"))
-    return int(len(mesh.faces)), bool(mesh.is_watertight)
+    return mesh, int(len(mesh.faces)), bool(mesh.is_watertight)
 
 
 def _sha256(path: Path) -> str:

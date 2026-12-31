@@ -32,6 +32,9 @@ def test_case_contains_dynamic_sources(tmp_path: Path):
     assert (case / "0" / "alphat").exists()
     assets = json.loads((case / "component_assets.json").read_text())
     assert {asset["name"] for asset in assets} == {"chassis", "cpu", "gpu"}
+    by_name = {asset["name"]: asset for asset in assets}
+    assert by_name["cpu"]["volume_watertight"] is True
+    assert by_name["gpu"]["volume_watertight"] is True
 
 
 def test_demo_post_processor_payload(tmp_path: Path):
