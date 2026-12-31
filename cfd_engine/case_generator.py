@@ -19,6 +19,7 @@ class CaseGenerator:
         manifest = GeometryBuilder(self.request).write_stl(case / "constant/triSurface")
         self._write(case / "geometry.json", json.dumps(manifest.as_dict(), indent=2))
         self._write(case / "system/blockMeshDict", _block_mesh(self.request))
+        self._write(case / "system/topoSetDict", _topo_set(manifest))
         self._write(case / "system/snappyHexMeshDict", _snappy(manifest, self.request))
         self._write(case / "constant/fvOptions", _fv_options(self.request, manifest))
         self._write(case / "system/controlDict", _control_dict(self.request))
@@ -28,7 +29,9 @@ class CaseGenerator:
         self._write(case / "constant/turbulenceProperties", _turbulence())
         self._write(case / "0/U", _u_field())
         self._write(case / "0/T", _t_field(self.request.thermal.ambient_c))
+        self._write(case / "0/p", _p_absolute_field())
         self._write(case / "0/p_rgh", _p_field())
+        self._write(case / "0/alphat", _alphat_field())
         self._write(case / "0/k", _k_field())
         self._write(case / "0/omega", _omega_field())
         self._write(case / "0/nut", _nut_field())
@@ -45,7 +48,7 @@ def _header(obj: str, cls: str = "dictionary") -> str:
 
 def _block_mesh(r: SimulationRequest) -> str:
     l, w, h = (r.chassis.length_mm / 1000, r.chassis.width_mm / 1000, r.chassis.height_mm / 1000)
-    return _header("blockMeshDict") + f'''convertToMeters 1;\nvertices\n(\n    (0 0 0) ({l:.6f} 0 0) ({l:.6f} {w:.6f} 0) (0 {w:.6f} 0)\n    (0 0 {h:.6f}) ({l:.6f} 0 {h:.6f}) ({l:.6f} {w:.6f} {h:.6f}) (0 {w:.6f} {h:.6f})\n);\nblocks ((hex (0 1 2 3 4 5 6 7) (62 27 38) simpleGrading (1 1 1)));\nedges ();\nboundary\n(\n    enclosure {{ type wall; faces ((0 3 2 1) (4 5 6 7) (0 1 5 4) (1 2 6 5) (2 3 7 6) (3 0 4 7)); }}\n);\nmergePatchPairs ();\n'''
+    return _header("blockMeshDict") + f'''convertToMeters 1;\nvertices\n(\n    (0 0 0) ({l:.6f} 0 0) ({l:.6f} {w:.6f} 0) (0 {w:.6f} 0)\n    (0 0 {h:.6f}) ({l:.6f} 0 {h:.6f}) ({l:.6f} {w:.6f} {h:.6f}) (0 {w:.6f} {h:.6f})\n);\nblocks\n(\n    hex (0 1 2 3 4 5 6 7) (62 27 38) simpleGrading (1 1 1)\n);\nedges ();\nboundary\n(\n    walls {{ type wall; faces ((0 3 2 1) (4 5 6 7) (0 1 5 4) (1 2 6 5) (2 3 7 6) (3 0 4 7)); }}\n);\nmergePatchPairs ();\n'''
 
 
 def _snappy(manifest: GeometryManifest, r: SimulationRequest) -> str:
@@ -61,14 +64,12 @@ def _snappy(manifest: GeometryManifest, r: SimulationRequest) -> str:
 
 
 def _fv_options(r: SimulationRequest, manifest: GeometryManifest) -> str:
-    cpu_v = 0.061 * 0.061 * 0.04
-    gpu_v = (r.hardware.gpu_length_mm - 10) / 1000 * (r.hardware.gpu_width_mm - 26) / 1000 * (r.hardware.gpu_height_mm - 8) / 1000
-    psu_v = (r.hardware.psu_length_mm - 16) / 1000 * (r.hardware.psu_width_mm - 16) / 1000 * (r.hardware.psu_height_mm - 16) / 1000
     fan_lines = []
     for panel, fans in (("top", r.hardware.top_fans), ("bottom", r.hardware.bottom_fans)):
         for idx, fan in enumerate(fans, start=1):
             sign = 1 if fan.direction == "exhaust" else -1
-            fan_lines.append(f'''{panel}Fan{idx}\n{{\n    type vectorCodedSource;\n    active {str(fan.enabled).lower()};\n    selectionMode cellZone;\n    cellZone {panel}_fan_{idx};\n    fields (U);\n    codeAddSup\n    #{{\n        const scalar rpm = {fan.rpm};\n        eqn.source() += vector(0, 0, {sign} * rpm * 0.00035);\n    #}}\n}}''')
+            acceleration = min(0.55, max(0.05, fan.rpm * 0.00025))
+            fan_lines.append(f'''{panel}Fan{idx}\n{{\n    type vectorSemiImplicitSource;\n    active {str(fan.enabled).lower()};\n    selectionMode cellZone;\n    cellZone {panel}_fan_{idx};\n    volumeMode absolute;\n    sources\n    {{\n        U ((0 0 {sign * acceleration:.5f}) 0);\n    }}\n}}''')
     return _header("fvOptions") + f'''cpuHeat
 {{
     type scalarSemiImplicitSource;
@@ -76,7 +77,7 @@ def _fv_options(r: SimulationRequest, manifest: GeometryManifest) -> str:
     selectionMode cellZone;
     cellZone cpu_heat_source;
     volumeMode absolute;
-    injectionRateSuSp {{ T ({r.thermal.cpu_watts / cpu_v:.3f} 0); }}
+    sources {{ h ({r.thermal.cpu_watts:.3f} 0); }}
 }}
 gpuHeat
 {{
@@ -85,7 +86,7 @@ gpuHeat
     selectionMode cellZone;
     cellZone gpu_heat_source;
     volumeMode absolute;
-    injectionRateSuSp {{ T ({r.thermal.gpu_watts / gpu_v:.3f} 0); }}
+    sources {{ h ({r.thermal.gpu_watts:.3f} 0); }}
 }}
 psuHeat
 {{
@@ -94,10 +95,36 @@ psuHeat
     selectionMode cellZone;
     cellZone psu_heat_source;
     volumeMode absolute;
-    injectionRateSuSp {{ T ({r.thermal.psu_watts / psu_v:.3f} 0); }}
+    sources {{ h ({r.thermal.psu_watts:.3f} 0); }}
 }}
 {chr(10).join(fan_lines)}
 '''
+
+
+def _topo_set(manifest: GeometryManifest) -> str:
+    actions: list[str] = []
+    names = {"cpu_heat_source", "gpu_heat_source", "psu_heat_source", "top_fan_1", "top_fan_2", "bottom_fan_1", "bottom_fan_2"}
+    for part in manifest.parts:
+        if part.name not in names:
+            continue
+        ox, oy, oz = (value / 1000 for value in part.origin_mm)
+        sx, sy, sz = (value / 1000 for value in part.size_mm)
+        x2, y2, z2 = ox + sx, oy + sy, oz + sz
+        actions.append(f'''    {{
+        name {part.name};
+        type cellSet;
+        action new;
+        source boxToCell;
+        sourceInfo {{ box ({ox:.8f} {oy:.8f} {oz:.8f}) ({x2:.8f} {y2:.8f} {z2:.8f}); }}
+    }}
+    {{
+        name {part.name};
+        type cellZoneSet;
+        action new;
+        source setToCellZone;
+        sourceInfo {{ set {part.name}; }}
+    }}''')
+    return _header("topoSetDict") + "actions\n(\n" + "\n".join(actions) + "\n);\n"
 
 
 def _control_dict(r: SimulationRequest) -> str:
@@ -113,27 +140,35 @@ def _turbulence() -> str:
 
 
 def _u_field() -> str:
-    return _header("U", "volVectorField") + '''dimensions [0 1 -1 0 0 0 0]; internalField uniform (0 0 0); boundaryField { enclosure { type noSlip; } }\n'''
+    return _header("U", "volVectorField") + '''dimensions [0 1 -1 0 0 0 0]; internalField uniform (0 0 0); boundaryField { walls { type noSlip; } }\n'''
 
 
 def _t_field(ambient: float) -> str:
-    return _header("T", "volScalarField") + f'''dimensions [0 0 0 1 0 0 0]; internalField uniform {ambient + 273.15:.3f}; boundaryField {{ enclosure {{ type zeroGradient; }} }}\n'''
+    return _header("T", "volScalarField") + f'''dimensions [0 0 0 1 0 0 0]; internalField uniform {ambient + 273.15:.3f}; boundaryField {{ walls {{ type zeroGradient; }} }}\n'''
 
 
 def _p_field() -> str:
-    return _header("p_rgh", "volScalarField") + '''dimensions [1 -1 -2 0 0 0 0]; internalField uniform 0; boundaryField { enclosure { type fixedFluxPressure; value uniform 0; } }\n'''
+    return _header("p_rgh", "volScalarField") + '''dimensions [1 -1 -2 0 0 0 0]; internalField uniform 0; boundaryField { walls { type fixedFluxPressure; value uniform 0; } }\n'''
+
+
+def _p_absolute_field() -> str:
+    return _header("p", "volScalarField") + '''dimensions [1 -1 -2 0 0 0 0]; internalField uniform 1e5; boundaryField { walls { type calculated; value uniform 1e5; } }\n'''
+
+
+def _alphat_field() -> str:
+    return _header("alphat", "volScalarField") + '''dimensions [1 -1 -1 0 0 0 0]; internalField uniform 0; boundaryField { walls { type compressible::alphatWallFunction; Prt 0.85; value uniform 0; } }\n'''
 
 
 def _k_field() -> str:
-    return _header("k", "volScalarField") + '''dimensions [0 2 -2 0 0 0 0]; internalField uniform 0.01; boundaryField { enclosure { type kqRWallFunction; value uniform 0.01; } }\n'''
+    return _header("k", "volScalarField") + '''dimensions [0 2 -2 0 0 0 0]; internalField uniform 0.01; boundaryField { walls { type kqRWallFunction; value uniform 0.01; } }\n'''
 
 
 def _omega_field() -> str:
-    return _header("omega", "volScalarField") + '''dimensions [0 0 -1 0 0 0 0]; internalField uniform 1; boundaryField { enclosure { type omegaWallFunction; value uniform 1; } }\n'''
+    return _header("omega", "volScalarField") + '''dimensions [0 0 -1 0 0 0 0]; internalField uniform 1; boundaryField { walls { type omegaWallFunction; value uniform 1; } }\n'''
 
 
 def _nut_field() -> str:
-    return _header("nut", "volScalarField") + '''dimensions [0 2 -1 0 0 0 0]; internalField uniform 0; boundaryField { enclosure { type nutkWallFunction; value uniform 0; } }\n'''
+    return _header("nut", "volScalarField") + '''dimensions [0 2 -1 0 0 0 0]; internalField uniform 0; boundaryField { walls { type nutkWallFunction; value uniform 0; } }\n'''
 
 
 def _fv_schemes() -> str:

@@ -21,8 +21,14 @@ def test_case_contains_dynamic_sources(tmp_path: Path):
     case, manifest = CaseGenerator(request).generate(tmp_path / "case")
     assert len(manifest.parts) == 14
     assert "buoyantSimpleFoam" in (case / "system" / "controlDict").read_text()
-    assert "injectionRateSuSp" in (case / "constant" / "fvOptions").read_text()
+    fv_options = (case / "constant" / "fvOptions").read_text()
+    assert "sources { h (100.000 0); }" in fv_options
+    assert "vectorSemiImplicitSource" in fv_options
+    assert "cpu_heat_source" in (case / "system" / "topoSetDict").read_text()
+    assert "blocks\n(" in (case / "system" / "blockMeshDict").read_text()
     assert (case / "0" / "T").exists()
+    assert (case / "0" / "p").exists()
+    assert (case / "0" / "alphat").exists()
 
 
 def test_demo_post_processor_payload(tmp_path: Path):

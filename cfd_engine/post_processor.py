@@ -7,6 +7,7 @@ import math
 import random
 from typing import Any
 
+from .geometry_builder import GeometryBuilder
 from .schemas import IsoSurfacePayload, SimulationRequest, SimulationResult, SimulationSummary, StreamlinePayload
 
 
@@ -30,17 +31,19 @@ class PostProcessor:
             mesh = reader.read()["internalMesh"]
             if "T" not in mesh.array_names or "U" not in mesh.array_names:
                 return None
+            cell_temperatures = mesh["T"] - 273.15
+            cell_velocities = mesh["U"]
             field = mesh.cell_data_to_point_data()
             temperatures = field["T"] - 273.15
             velocities = field["U"]
             speed = (velocities ** 2).sum(axis=1) ** 0.5
             summary = SimulationSummary(
-                cpu_avg_c=_region_mean(mesh, temperatures, "cpu_heat_source", self.request.thermal.ambient_c + 45),
-                cpu_max_c=_region_max(mesh, temperatures, "cpu_heat_source", self.request.thermal.ambient_c + 60),
-                gpu_avg_c=_region_mean(mesh, temperatures, "gpu_heat_source", self.request.thermal.ambient_c + 55),
-                gpu_max_c=_region_max(mesh, temperatures, "gpu_heat_source", self.request.thermal.ambient_c + 72),
-                enclosure_avg_c=float(temperatures.mean()),
-                mean_speed_mps=float(speed.mean()),
+                cpu_avg_c=_region_mean(mesh, cell_temperatures, "cpu_heat_source", self.request.thermal.ambient_c + 45, self.request),
+                cpu_max_c=_region_max(mesh, cell_temperatures, "cpu_heat_source", self.request.thermal.ambient_c + 60, self.request),
+                gpu_avg_c=_region_mean(mesh, cell_temperatures, "gpu_heat_source", self.request.thermal.ambient_c + 55, self.request),
+                gpu_max_c=_region_max(mesh, cell_temperatures, "gpu_heat_source", self.request.thermal.ambient_c + 72, self.request),
+                enclosure_avg_c=float(cell_temperatures.mean()),
+                mean_speed_mps=float((cell_velocities ** 2).sum(axis=1).mean() ** 0.5),
                 solver=solver,
                 case_dir=str(case),
             )
@@ -168,25 +171,34 @@ def _mesh_isosurfaces(mesh: Any, temperature_range: list[float]) -> list[IsoSurf
     return surfaces
 
 
-def _region_mean(mesh: Any, values: Any, name: str, fallback: float) -> float:
+def _region_values(mesh: Any, values: Any, name: str, request: SimulationRequest) -> Any | None:
     try:
-        cell_ids = mesh.cell_data.get(name)
-        if cell_ids is not None:
-            selected = values[cell_ids.astype(bool)]
-            if len(selected):
-                return float(selected.mean())
+        part = next(part for part in GeometryBuilder(request).manifest().parts if part.name == name)
+        centers = mesh.cell_centers().points
+        origin = [value / 1000 for value in part.origin_mm]
+        upper = [(part.origin_mm[i] + part.size_mm[i]) / 1000 for i in range(3)]
+        mask = (
+            (centers[:, 0] >= origin[0]) & (centers[:, 0] <= upper[0]) &
+            (centers[:, 1] >= origin[1]) & (centers[:, 1] <= upper[1]) &
+            (centers[:, 2] >= origin[2]) & (centers[:, 2] <= upper[2])
+        )
+        selected = values[mask]
+        if len(selected):
+            return selected
     except Exception:
         pass
+    return None
+
+
+def _region_mean(mesh: Any, values: Any, name: str, fallback: float, request: SimulationRequest) -> float:
+    selected = _region_values(mesh, values, name, request)
+    if selected is not None:
+        return float(selected.mean())
     return float(fallback)
 
 
-def _region_max(mesh: Any, values: Any, name: str, fallback: float) -> float:
-    try:
-        cell_ids = mesh.cell_data.get(name)
-        if cell_ids is not None:
-            selected = values[cell_ids.astype(bool)]
-            if len(selected):
-                return float(selected.max())
-    except Exception:
-        pass
+def _region_max(mesh: Any, values: Any, name: str, fallback: float, request: SimulationRequest) -> float:
+    selected = _region_values(mesh, values, name, request)
+    if selected is not None:
+        return float(selected.max())
     return float(fallback)

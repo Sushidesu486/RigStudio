@@ -41,6 +41,8 @@ class SimulationRunner:
     def _openfoam_available() -> bool:
         if shutil.which("buoyantSimpleFoam"):
             return True
+        if os.getenv("THERMOITX_OPENFOAM_IMAGE") and shutil.which("docker"):
+            return True
         bashrc = os.getenv("OPENFOAM_BASHRC")
         if not bashrc:
             return False
@@ -53,15 +55,27 @@ class SimulationRunner:
         return probe.returncode == 0
 
     def _run_openfoam(self, case_dir: Path, request: SimulationRequest, progress: ProgressCallback | None) -> None:
-        commands = [
-            ["blockMesh", "-case", str(case_dir)],
-            ["snappyHexMesh", "-overwrite", "-case", str(case_dir)],
-            ["buoyantSimpleFoam", "-case", str(case_dir)],
-        ]
+        image = os.getenv("THERMOITX_OPENFOAM_IMAGE")
+        if image and shutil.which("docker"):
+            cpus = os.getenv("THERMOITX_OPENFOAM_CPUS", "32")
+            source = os.getenv("THERMOITX_OPENFOAM_BASHRC", "/opt/OpenFOAM-v2412/etc/bashrc")
+            uid_gid = f"{os.getuid()}:{os.getgid()}"
+            commands = [("OpenFOAM container", [
+                "docker", "run", "--rm", "--user", uid_gid, "--cpus", cpus,
+                "--entrypoint", "/bin/bash", "-v", f"{case_dir.resolve()}:/case",
+                "-w", "/case", image, "-lc",
+                f"source {shlex.quote(source)} && blockMesh && topoSet && buoyantSimpleFoam",
+            ])]
+        else:
+            commands = [
+                ("blockMesh", ["blockMesh", "-case", str(case_dir)]),
+                ("topoSet", ["topoSet", "-case", str(case_dir)]),
+                ("buoyantSimpleFoam", ["buoyantSimpleFoam", "-case", str(case_dir)]),
+            ]
         env = os.environ.copy()
         bashrc = os.getenv("OPENFOAM_BASHRC")
-        for index, command in enumerate(commands):
-            if bashrc:
+        for index, (label, command) in enumerate(commands):
+            if bashrc and not (image and shutil.which("docker")):
                 command_line = f"source {shlex.quote(bashrc)} >/dev/null 2>&1 && exec {shlex.join(command)}"
                 process = subprocess.run(
                     ["bash", "-lc", command_line],
@@ -81,8 +95,10 @@ class SimulationRunner:
                     timeout=3600,
                 )
             if process.returncode:
-                raise RuntimeError(f"{command[0]} failed: {process.stderr[-1200:]}")
-            self._notify(progress, min(90, 20 + index * 25), f"{command[0]} finished", None)
+                detail = (process.stderr or process.stdout)[-2000:]
+                raise RuntimeError(f"{label} failed: {detail}")
+            (case_dir / "solver.log").write_text(process.stdout, encoding="utf-8")
+            self._notify(progress, min(90, 20 + index * 25), f"{label} finished", None)
 
     @staticmethod
     def _run_demo(progress: ProgressCallback | None, max_steps: int) -> None:
