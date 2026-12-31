@@ -224,6 +224,8 @@ def _fv_solution() -> str:
 SIMPLE
 {
     nNonOrthogonalCorrectors 0;
+    pRefCell 0;
+    pRefValue 0;
     residualControl
     {
         p_rgh 1e-4;
