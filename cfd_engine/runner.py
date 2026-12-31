@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from pathlib import Path
 import os
+import re
 import shlex
 import shutil
 import subprocess
@@ -74,31 +75,69 @@ class SimulationRunner:
             ]
         env = os.environ.copy()
         bashrc = os.getenv("OPENFOAM_BASHRC")
+        log_parts: list[str] = []
         for index, (label, command) in enumerate(commands):
             if bashrc and not (image and shutil.which("docker")):
                 command_line = f"source {shlex.quote(bashrc)} >/dev/null 2>&1 && exec {shlex.join(command)}"
-                process = subprocess.run(
-                    ["bash", "-lc", command_line],
-                    cwd=case_dir,
-                    env=env,
-                    capture_output=True,
-                    text=True,
-                    timeout=3600,
-                )
+                argv = ["bash", "-lc", command_line]
             else:
-                process = subprocess.run(
-                    command,
-                    cwd=case_dir,
-                    env=env,
-                    capture_output=True,
-                    text=True,
-                    timeout=3600,
-                )
-            if process.returncode:
-                detail = (process.stderr or process.stdout)[-2000:]
+                argv = command
+            output, returncode = self._stream_process(argv, case_dir, env, request, progress)
+            log_parts.append(output)
+            (case_dir / "solver.log").write_text("\n".join(log_parts), encoding="utf-8")
+            if returncode:
+                detail = output[-2000:]
                 raise RuntimeError(f"{label} failed: {detail}")
-            (case_dir / "solver.log").write_text(process.stdout, encoding="utf-8")
             self._notify(progress, min(90, 20 + index * 25), f"{label} finished", None)
+
+    def _stream_process(
+        self,
+        command: list[str],
+        case_dir: Path,
+        env: dict[str, str],
+        request: SimulationRequest,
+        progress: ProgressCallback | None,
+    ) -> tuple[str, int]:
+        process = subprocess.Popen(
+            command,
+            cwd=case_dir,
+            env=env,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            bufsize=1,
+        )
+        lines: list[str] = []
+        step = 0
+        residuals = {"continuity": 1.0e-3, "temperature": 1.0e-3, "velocity": 1.0e-3}
+        pattern = re.compile(r"Solving for ([A-Za-z0-9_]+), Initial residual = [^,]+, Final residual = ([0-9.eE+-]+)")
+        try:
+            assert process.stdout is not None
+            for line in process.stdout:
+                lines.append(line)
+                time_match = re.search(r"^Time = (\d+)", line.strip())
+                if time_match:
+                    step = int(time_match.group(1))
+                match = pattern.search(line)
+                if match and step:
+                    field, value = match.groups()
+                    residual = float(value)
+                    if field in {"p_rgh", "p"}:
+                        residuals["continuity"] = residual
+                    elif field in {"h", "T"}:
+                        residuals["temperature"] = residual
+                    elif field in {"Ux", "Uy", "Uz", "U"}:
+                        residuals["velocity"] = residual
+                    if field in {"h", "T"}:
+                        fraction = min(1.0, step / max(request.max_steps, 1))
+                        point = ResidualPoint(step=step, **residuals)
+                        self._notify(progress, min(90, 45 + int(fraction * 45)), f"OpenFOAM iteration {step}", point)
+            returncode = process.wait(timeout=3600)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait()
+            raise RuntimeError("OpenFOAM process exceeded the 3600 second timeout")
+        return "".join(lines), returncode
 
     @staticmethod
     def _run_demo(progress: ProgressCallback | None, max_steps: int) -> None:
