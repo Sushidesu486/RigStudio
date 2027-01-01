@@ -93,8 +93,8 @@ function GltfAsset({ url, position, plane, scale = 1, fitSize, rotation = [0, 0,
         mesh.visible = true
         mesh.frustumCulled = false
       const hasMaterialArray = Array.isArray(mesh.material)
-      const materials = hasMaterialArray ? mesh.material : [mesh.material]
-      const clonedMaterials = materials.map(material => {
+      const materials: THREE.Material[] = hasMaterialArray ? mesh.material as THREE.Material[] : [mesh.material as THREE.Material]
+      const clonedMaterials = materials.map((material: THREE.Material) => {
         const cloned = material.clone()
         // Keep imported hardware visible in the base layout. CFD clipping is applied to
         // the procedural field, while the physical glTF parts stay inspectable as solids.
