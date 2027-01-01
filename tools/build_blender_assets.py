@@ -1,6 +1,9 @@
 import bpy
 import math
 import os
+import sys
+# Blender on e3 does not enable the user site directory by default.
+sys.path.append("/home/shouss/.local/lib/python3.13/site-packages")
 from mathutils import Vector
 
 OUT_DIR = os.environ.get('RIGSTUDIO_ASSET_OUT', '/home/shouss/workspaces/tripletail/frontend/public/models')
