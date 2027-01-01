@@ -84,8 +84,16 @@ function GltfAsset({ url, position, plane, scale = 1, fitSize, rotation = [0, 0,
       const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material]
       mesh.material = materials.map(material => {
         const cloned = material.clone()
-        cloned.clippingPlanes = [plane]
-        cloned.clipShadows = true
+        // Keep imported hardware visible in the base layout. CFD clipping is applied to
+        // the procedural field, while the physical glTF parts stay inspectable as solids.
+        cloned.clippingPlanes = []
+        cloned.clipShadows = false
+        if ('emissive' in cloned) {
+          const standard = cloned as THREE.MeshStandardMaterial
+          standard.emissive = new THREE.Color('#102030')
+          standard.emissiveIntensity = 0.28
+          standard.metalness = Math.min(standard.metalness, 0.55)
+        }
         return cloned
       })
     })
