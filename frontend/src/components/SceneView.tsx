@@ -61,6 +61,10 @@ function GltfAsset({ url, position, plane, scale = 1, fitSize, rotation = [0, 0,
   const asset = useMemo(() => {
     const root = new THREE.Group()
     const clone = scene.clone(true)
+    clone.traverse(node => {
+      node.matrixAutoUpdate = true
+      node.matrixWorldNeedsUpdate = true
+    })
     root.add(clone)
     root.rotation.set(rotation[0], rotation[1], rotation[2])
     root.scale.setScalar(scale)
