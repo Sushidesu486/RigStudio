@@ -193,21 +193,24 @@ def build_cpu():
     metal = make_mat('cooler aluminum', (0.43, 0.50, 0.56), metallic=0.78, roughness=0.27)
     copper = make_mat('heatpipe copper', (0.58, 0.20, 0.07), metallic=0.88, roughness=0.22)
     blue = make_mat('cooler accent', (0.03, 0.35, 0.68), metallic=0.35, roughness=0.28, emission=(0.02, 0.15, 0.5), emission_strength=0.55)
-    L=W=0.046; H=0.053
+    # Thermalright AXP90-X53 with its 92 mm fan is approximately
+    # 94.5 x 95 x 53 mm overall. Keep the full cooler envelope here so
+    # layout clearances and the rendered asset use the same dimensions.
+    L=0.0945; W=0.095; H=0.053
     cube('cpu cold plate', (L/2, W/2, 0.003), (L-0.002, W-0.002, 0.004), copper, 0.001)
     # Low-profile fin stack with visible gaps.
-    for i in range(15):
-        x = 0.004 + i * (0.038/14)
-        cube('cpu fin', (x, W/2, 0.021), (0.0012, 0.038, 0.034), metal, 0.00025)
+    for i in range(54):
+        x = 0.006 + i * ((L-0.012)/53)
+        cube('cpu fin', (x, W/2, 0.021), (0.0008, W-0.012, 0.034), metal, 0.0002)
     # Four heatpipes crossing the fin stack.
-    for y in (0.011, 0.022, 0.033, 0.040):
-        cyl('cpu heatpipe', (L/2, y, 0.040), 0.0012, 0.041, copper, axis='X', vertices=24)
-    cube('cpu fan frame', (L/2, W/2, 0.044), (0.044, 0.044, 0.006), dark, 0.002)
-    fan('cpu fan', (L/2, W/2, 0.048), 0.0175, 0.003, dark, blue, axis='Z', blades=7)
-    for x in (0.004, L-0.004):
-        for y in (0.004, W-0.004):
+    for y in (0.018, 0.038, 0.058, 0.078):
+        cyl('cpu heatpipe', (L/2, y, 0.040), 0.0015, L-0.012, copper, axis='X', vertices=24)
+    cube('cpu fan frame', (L/2, W/2, 0.044), (0.092, 0.092, 0.006), dark, 0.002)
+    fan('cpu fan', (L/2, W/2, 0.048), 0.046, 0.003, dark, blue, axis='Z', blades=9)
+    for x in (0.006, L-0.006):
+        for y in (0.006, W-0.006):
             cyl('cpu mount', (x, y, 0.048), 0.0016, 0.007, dark, vertices=20)
-    text_mesh('AXP90', (L/2, W/2, 0.052), 0.0045, blue, extrude=0.00012)
+    text_mesh('AXP90-X53', (L/2, W/2, 0.052), 0.0055, blue, extrude=0.00012)
     finish_and_export('cpu.glb')
 
 

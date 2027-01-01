@@ -6,7 +6,7 @@ and creates the visible frame, panels, mesh strips, handle, I/O, feet, cooler fi
 heatpipes, GPU shroud/fans, and SFX-L PSU details.
 
 - `s300-pro.glb` uses the S300 Pro / KXRORS S300 envelope of 312 × 135 × 193 mm.
-- `cpu.glb` is an AXP90-style low-profile cooler sized 46 × 46 × 53 mm.
+- `cpu.glb` is an AXP90-X53-style low-profile cooler sized 94.5 × 95 × 53 mm.
 - `gpu.glb` is an SFF dual-fan graphics card sized 304 × 126 × 50 mm.
 - `psu.glb` is an SFX-L power supply sized 125 × 100 × 63 mm.
 
