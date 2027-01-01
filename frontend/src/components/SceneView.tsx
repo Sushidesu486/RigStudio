@@ -30,14 +30,15 @@ function Scene({ config, result, mode, clip }: Props) {
     <Suspense fallback={<ChassisModel length={l} width={w} height={h} plane={plane} />}>
       <GltfAsset url="/models/s300-pro.glb" position={[l / 2, w / 2, h / 2]} fitSize={[l, w, h]} rotation={[-Math.PI / 2, 0, 0]} plane={plane} />
     </Suspense>
-    <CpuCooler origin={origin(cpu)} plane={plane} watts={config.thermal.cpu_watts} />
-    <Suspense fallback={null}>
-      <GltfAsset url="/models/cpu.glb" position={[origin(cpu)[0] + .0375, origin(cpu)[1] + .0375, origin(cpu)[2] + .004]} fitSize={[.046, .046, .006]} rotation={[-Math.PI / 2, 0, 0]} plane={plane} />
+    <Suspense fallback={<CpuCooler origin={origin(cpu)} plane={plane} watts={config.thermal.cpu_watts} />}>
+      <GltfAsset url="/models/cpu.glb" position={[origin(cpu)[0] + .0375, origin(cpu)[1] + .0375, origin(cpu)[2] + .0265]} fitSize={[.046, .046, .053]} rotation={[-Math.PI / 2, 0, 0]} plane={plane} />
     </Suspense>
     <Suspense fallback={<GpuModel origin={origin(gpu)} size={gpuSize} plane={plane} label={config.hardware.gpu_name} />}>
       <GltfAsset url="/models/gpu.glb" position={[origin(gpu)[0] + gpuSize[0] / 2, origin(gpu)[1] + gpuSize[1] / 2, origin(gpu)[2] + gpuSize[2] / 2]} fitSize={gpuSize} rotation={[-Math.PI / 2, 0, 0]} plane={plane} />
     </Suspense>
-    <PsuModel origin={origin(psu)} size={psuSize} plane={plane} label={config.hardware.psu_name} />
+    <Suspense fallback={<PsuModel origin={origin(psu)} size={psuSize} plane={plane} label={config.hardware.psu_name} />}>
+      <GltfAsset url="/models/psu.glb" position={[origin(psu)[0] + psuSize[0] / 2, origin(psu)[1] + psuSize[1] / 2, origin(psu)[2] + psuSize[2] / 2]} fitSize={psuSize} rotation={[-Math.PI / 2, 0, 0]} plane={plane} />
+    </Suspense>
     <PanelFans length={l} width={w} height={h} plane={plane} />
     {mode === 'cfd' && result?.streamlines.lines.map((line, index) => <Line key={index} points={line.map(([x, y, z]) => [x, y, z] as Vec3)} color={temperatureColor(line[line.length - 1]?.[3] ?? 30, result.streamlines.temperature_range_c)} lineWidth={0.7} transparent opacity={0.7} />)}
     {mode === 'cfd' && result?.streamlines.isosurfaces.map((surface, index) => <Line key={`iso-${index}`} points={surface.vertices.map(([x, y, z]) => [x, y, z] as Vec3)} color={temperatureColor(surface.level_c, result.streamlines.temperature_range_c)} lineWidth={1.2} transparent opacity={0.45} />)}

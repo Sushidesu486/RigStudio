@@ -1,7 +1,16 @@
 # RigStudio glTF assets
 
-- `s300-pro.glb` was generated with [Tim 3D Studio](https://github.com/hongxin/tim-3d-studio) 0.4.0 using Sculta watertight solids. It uses the S300 Pro dimensions 312 × 135 × 193 mm used by this project. Tim 3D Studio is GPL-3.0-or-later. The generated mesh is project-specific output.
-- `gpu.glb` is the CC0 Graphics Card model from [Mint](https://mint.gg/free-3d-models/graphics-card).
-- `cpu.glb` is the CC0 CPU Processor Chip model from [Mint](https://mint.gg/free-3d-models/cpu-processor-chip).
+The current hardware assets are generated and exported with Blender 4.3.2 by
+`tools/build_blender_assets.py`. The builder keeps the shared RigStudio dimensions
+and creates the visible frame, panels, mesh strips, handle, I/O, feet, cooler fins,
+heatpipes, GPU shroud/fans, and SFX-L PSU details.
 
-The two Mint assets are redistributed as self-contained binary glTF files with embedded materials.
+- `s300-pro.glb` uses the S300 Pro / KXRORS S300 envelope of 312 × 135 × 193 mm.
+- `cpu.glb` is an AXP90-style low-profile cooler sized 46 × 46 × 53 mm.
+- `gpu.glb` is an SFF dual-fan graphics card sized 304 × 126 × 50 mm.
+- `psu.glb` is an SFX-L power supply sized 125 × 100 × 63 mm.
+
+The previous Tim 3D Studio S300 mesh and Mint sample CPU/GPU meshes remain useful
+as references, but the files shipped by the application are the Blender-authored
+parametric assets above. These are dimensioned engineering visualization assets,
+not manufacturer CAD or a scan of a particular serial-numbered unit.
