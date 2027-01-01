@@ -97,6 +97,7 @@ function GltfAsset({ url, position, plane, scale = 1, fitSize, rotation = [0, 0,
           standard.roughness = Math.max(standard.roughness, 0.42)
           standard.transparent = false
           standard.opacity = 1
+          standard.side = THREE.DoubleSide
         }
         return cloned
       })
