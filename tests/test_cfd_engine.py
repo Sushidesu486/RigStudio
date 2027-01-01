@@ -10,7 +10,8 @@ from cfd_engine.schemas import SimulationRequest
 def test_geometry_manifest_and_ascii_stl(tmp_path: Path):
     request = SimulationRequest()
     manifest = GeometryBuilder(request).write_stl(tmp_path / "constant" / "triSurface")
-    assert len(manifest.parts) == 14
+    assert len(manifest.parts) == 16
+    assert {"motherboard_tray", "pcie_riser"}.issubset({part.name for part in manifest.parts})
     stl = (tmp_path / "constant" / "triSurface" / "cpu_heat_source.stl").read_text()
     assert stl.startswith("solid cpu_heat_source")
     assert stl.endswith("endsolid cpu_heat_source\n")
@@ -20,7 +21,8 @@ def test_case_contains_dynamic_sources(tmp_path: Path):
     request = SimulationRequest()
     request.thermal.cpu_watts = 100
     case, manifest = CaseGenerator(request).generate(tmp_path / "case")
-    assert len(manifest.parts) == 14
+    assert len(manifest.parts) == 16
+    assert {"motherboard_tray", "pcie_riser"}.issubset({part.name for part in manifest.parts})
     assert "buoyantSimpleFoam" in (case / "system" / "controlDict").read_text()
     fv_options = (case / "constant" / "fvOptions").read_text()
     assert "sources { h (100.000 0); }" in fv_options
