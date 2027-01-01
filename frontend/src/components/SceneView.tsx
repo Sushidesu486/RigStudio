@@ -196,10 +196,11 @@ function PsuModel({ origin, size, plane, label }: { origin: Vec3; size: Vec3; pl
 }
 
 function PanelFans({ length, width, height, plane }: { length: number; width: number; height: number; plane: THREE.Plane }) {
-  const fanSize = Math.min(.12, width - .01, (length - .02) / 2)
-  const x0 = Math.max(.005, (length - 2 * fanSize - .01) / 2)
-  const positions: Vec3[] = [[x0 + fanSize / 2, width / 2, height - .008], [x0 + fanSize + .01 + fanSize / 2, width / 2, height - .008], [x0 + fanSize / 2, width / 2, .008], [x0 + fanSize + .01 + fanSize / 2, width / 2, .008]]
-  return <>{positions.map((position, index) => <FanAssembly key={index} position={position} radius={Math.min(fanSize * .39, .053)} color={index < 2 ? '#ff9d57' : '#64e7b0'} plane={plane} blades={9} />)}</>
+  const topFanSize = Math.min(.12, width - .01, (length - .02) / 2)
+  const topX0 = Math.max(.005, (length - 2 * topFanSize - .01) / 2)
+  const bottomFanSize = Math.min(.09, width - .01, length - .02)
+  const positions: Vec3[] = [[topX0 + topFanSize / 2, width / 2, height - .008], [topX0 + topFanSize + .01 + topFanSize / 2, width / 2, height - .008], [length / 2, width / 2, .008]]
+  return <>{positions.map((position, index) => <FanAssembly key={index} position={position} radius={Math.min((index < 2 ? topFanSize : bottomFanSize) * .39, .053)} color={index < 2 ? '#ff9d57' : '#64e7b0'} plane={plane} blades={9} />)}</>
 }
 
 function FanAssembly({ position, radius, color, plane, blades, vertical = false }: { position: Vec3; radius: number; color: string; plane: THREE.Plane; blades: number; vertical?: boolean }) {

@@ -56,13 +56,20 @@ class HardwareConfig(BaseModel):
     psu_position_mm: Vec3 = Field(default_factory=lambda: Vec3(x=8, y=35, z=98))
     cpu_fan_rpm: int = Field(default=1800, ge=800, le=3000)
     top_fans: list[FanConfig] = Field(default_factory=lambda: [FanConfig(), FanConfig()])
-    bottom_fans: list[FanConfig] = Field(default_factory=lambda: [FanConfig(rpm=1200, direction="intake"), FanConfig(rpm=1200, direction="intake")])
+    bottom_fans: list[FanConfig] = Field(default_factory=lambda: [FanConfig(rpm=1200, direction="intake")])
 
-    @field_validator("top_fans", "bottom_fans")
+    @field_validator("top_fans")
     @classmethod
     def exactly_two_case_fans(cls, value: list[FanConfig]) -> list[FanConfig]:
         if len(value) != 2:
-            raise ValueError("ThermoITX currently models exactly two fans per panel")
+            raise ValueError("S300 Pro has exactly two top fan positions")
+        return value
+
+    @field_validator("bottom_fans")
+    @classmethod
+    def exactly_one_bottom_fan(cls, value: list[FanConfig]) -> list[FanConfig]:
+        if len(value) != 1:
+            raise ValueError("S300 Pro has exactly one bottom 90 mm fan position")
         return value
 
 

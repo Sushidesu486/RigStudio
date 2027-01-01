@@ -7,7 +7,7 @@ from pathlib import Path
 import shutil
 import uuid
 
-from fastapi import BackgroundTasks, FastAPI, HTTPException
+from fastapi import BackgroundTasks, FastAPI, HTTPException, Response
 from fastapi.middleware.cors import CORSMiddleware
 
 from cfd_engine.geometry_builder import GeometryBuilder
@@ -15,6 +15,7 @@ from cfd_engine.schemas import SimulationRequest, SimulationResult, TaskAccepted
 
 from .task_store import store
 from .tasks import execute_simulation, run_simulation
+from .agent_snapshot import AgentDesign, build_snapshot, load_current, render_svg, save_current
 
 app = FastAPI(title="ThermoITX API", version="0.1.0")
 app.add_middleware(
@@ -62,6 +63,49 @@ def geometry_preview() -> dict:
     request = SimulationRequest()
     manifest = GeometryBuilder(request).manifest()
     return {"components": manifest.as_dict(), "units": "mm"}
+
+
+@app.get("/api/agent/capabilities")
+def agent_capabilities() -> dict:
+    """Return the small, stable interface an agent needs to inspect a scene."""
+    return {
+        "schema_version": "rigstudio.agent/v1",
+        "coordinate_system": {"units": "mm", "origin": "case lower-front-left", "axes": {"x": "length", "y": "depth", "z": "height"}},
+        "endpoints": {
+            "current_context": {"method": "GET", "path": "/api/agent/current"},
+            "sync_current": {"method": "PUT", "path": "/api/agent/current"},
+            "current_render": {"method": "GET", "path": "/api/agent/current/render.svg", "media_type": "image/svg+xml"},
+            "preview_context": {"method": "POST", "path": "/api/agent/preview"},
+            "preview_render": {"method": "POST", "path": "/api/agent/render.svg", "media_type": "image/svg+xml"},
+        },
+        "units": {"design_length": "mm", "field_length": "m", "temperature": "C", "power": "W", "speed": "m/s", "angle": "deg"},
+    }
+
+
+@app.get("/api/agent/current")
+def agent_current() -> dict:
+    return build_snapshot(load_current(), "current", "/api/agent/current/render.svg").model_dump(mode="json")
+
+
+@app.put("/api/agent/current")
+def agent_update_current(design: AgentDesign) -> dict:
+    save_current(design)
+    return build_snapshot(design, "current", "/api/agent/current/render.svg").model_dump(mode="json")
+
+
+@app.get("/api/agent/current/render.svg")
+def agent_current_render() -> Response:
+    return Response(content=render_svg(load_current()), media_type="image/svg+xml", headers={"cache-control": "no-store"})
+
+
+@app.post("/api/agent/preview")
+def agent_preview(design: AgentDesign) -> dict:
+    return build_snapshot(design, "preview", "/api/agent/render.svg").model_dump(mode="json")
+
+
+@app.post("/api/agent/render.svg")
+def agent_render(design: AgentDesign) -> Response:
+    return Response(content=render_svg(design), media_type="image/svg+xml", headers={"cache-control": "no-store"})
 
 
 @app.post("/api/simulations", response_model=TaskAccepted, status_code=202)

@@ -13,7 +13,7 @@ def test_health_and_geometry_preview():
     client = TestClient(app)
     assert client.get("/api/health").json()["status"] == "ok"
     preview = client.get("/api/geometry/preview").json()
-    assert len(preview["components"]) == 16
+    assert len(preview["components"]) == 15
     names = {component["name"] for component in preview["components"]}
     assert {"motherboard_tray", "pcie_riser"}.issubset(names)
 

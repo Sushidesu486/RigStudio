@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Box, CircleHelp, Cpu, Layers, Play, RotateCcw, Save, Scissors, SlidersHorizontal, Sparkles, Wind } from 'lucide-react'
-import { getTask, startSimulation } from './api'
+import { getTask, startSimulation, syncCurrentDesign } from './api'
 import { ControlPanel } from './components/ControlPanel'
 import { ResultPanel } from './components/ResultPanel'
 import { SceneView } from './components/SceneView'
 import type { Result, SimulationRequest, Snapshot, TaskStatus } from './types'
 import './styles.css'
 
-const defaultConfig: SimulationRequest = { chassis: { preset: 'Shiny Snake S300 Pro (top dual exhaust)', length_mm: 310, width_mm: 134, height_mm: 205, side_panel_open_area: .42, cpu_duct: true }, thermal: { cpu_watts: 85, gpu_watts: 250, psu_watts: 45, ambient_c: 25 }, hardware: { cpu_name: 'AXP90-X53', gpu_name: 'RTX 5070 Ti SFF', gpu_length_mm: 304, gpu_width_mm: 126, gpu_height_mm: 50, psu_name: 'SFX-L 600W', psu_length_mm: 125, psu_width_mm: 100, psu_height_mm: 63, cpu_position_mm: { x: 155, y: 10, z: 78 }, gpu_position_mm: { x: 3, y: 70, z: 35 }, psu_position_mm: { x: 8, y: 35, z: 98 }, cpu_fan_rpm: 1800, top_fans: [{ rpm: 1600, direction: 'exhaust', enabled: true }, { rpm: 1600, direction: 'exhaust', enabled: true }], bottom_fans: [{ rpm: 1200, direction: 'intake', enabled: true }, { rpm: 1200, direction: 'intake', enabled: true }] }, max_steps: 800, refinement_level: 2 }
+const defaultConfig: SimulationRequest = { chassis: { preset: 'Shiny Snake S300 Pro (top dual exhaust)', length_mm: 310, width_mm: 134, height_mm: 205, side_panel_open_area: .42, cpu_duct: true }, thermal: { cpu_watts: 85, gpu_watts: 250, psu_watts: 45, ambient_c: 25 }, hardware: { cpu_name: 'AXP90-X53', gpu_name: 'RTX 5070 Ti SFF', gpu_length_mm: 304, gpu_width_mm: 126, gpu_height_mm: 50, psu_name: 'SFX-L 600W', psu_length_mm: 125, psu_width_mm: 100, psu_height_mm: 63, cpu_position_mm: { x: 155, y: 10, z: 78 }, gpu_position_mm: { x: 3, y: 70, z: 35 }, psu_position_mm: { x: 8, y: 35, z: 98 }, cpu_fan_rpm: 1800, top_fans: [{ rpm: 1600, direction: 'exhaust', enabled: true }, { rpm: 1600, direction: 'exhaust', enabled: true }], bottom_fans: [{ rpm: 1200, direction: 'intake', enabled: true }] }, max_steps: 800, refinement_level: 2 }
 const emptyTask: TaskStatus = { task_id: '', status: 'succeeded', progress: 0, message: 'Ready to solve', residuals: [] }
 
 export default function App() {
@@ -25,6 +25,11 @@ export default function App() {
     const timer = window.setInterval(async () => { try { const next = await getTask(task.task_id); setTask(next); if (next.result) { setResult(next.result); setMode('cfd') } if (next.status === 'succeeded' || next.status === 'failed') { setBusy(false); window.clearInterval(timer) } } catch (error) { setTask(prev => ({ ...prev, status: 'failed', message: error instanceof Error ? error.message : 'Network error' })); setBusy(false); window.clearInterval(timer) } }, 700)
     return () => window.clearInterval(timer)
   }, [task.task_id, task.status])
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => { void syncCurrentDesign(config, mode, clip).catch(() => undefined) }, 350)
+    return () => window.clearTimeout(timer)
+  }, [config, mode, clip])
 
   const run = async () => { setBusy(true); setResult(undefined); setTask({ ...emptyTask, status: 'queued', message: 'Submitting case' }); try { const id = await startSimulation(config); setTask({ ...emptyTask, task_id: id, status: 'queued', message: 'Queued on worker' }) } catch (error) { setBusy(false); setTask({ ...emptyTask, status: 'failed', message: error instanceof Error ? error.message : 'Unable to reach API' }) } }
   const saveSnapshot = () => { if (result) setSnapshots(current => [...current, { result, config: structuredClone(config), created_at: new Date().toISOString() }]) }

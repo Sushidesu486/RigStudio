@@ -37,7 +37,7 @@ export function ControlPanel({ config, onChange }: Props) {
     </Section>
     <Section title="Fan controls" icon={<Fan size={15} />}>
       <FanBank title="Top exhaust / intake" panel="top_fans" fans={config.hardware.top_fans} setFan={setFan} />
-      <FanBank title="Bottom thin fans" panel="bottom_fans" fans={config.hardware.bottom_fans} setFan={setFan} />
+      <FanBank title="Bottom 90 mm fan" panel="bottom_fans" fans={config.hardware.bottom_fans} setFan={setFan} />
       <Range label="CPU fan speed" value={config.hardware.cpu_fan_rpm} min={800} max={3000} step={50} suffix="RPM" onChange={v => onChange({ ...config, hardware: { ...config.hardware, cpu_fan_rpm: v } })} />
     </Section>
   </aside>

@@ -72,11 +72,14 @@ class GeometryBuilder:
         cpu_inner = tuple(max(1.0, value - 14.0) for value in cpu_size)
         gpu_inner = tuple(max(1.0, value - offset) for value, offset in zip(gpu_size, (10.0, 26.0, 8.0)))
         psu_inner = tuple(max(1.0, value - 16.0) for value in psu_size)
-        fan_size = min(120.0, self.w - 10.0, (self.l - 20.0) / 2.0)
+        top_fan_size = min(120.0, self.w - 10.0, (self.l - 20.0) / 2.0)
         fan_gap = 10.0
-        fan_x0 = max(5.0, (self.l - 2 * fan_size - fan_gap) / 2.0)
-        fan_x = (fan_x0, fan_x0 + fan_size + fan_gap)
-        fan_y = max(2.0, (self.w - fan_size) / 2.0)
+        top_fan_x0 = max(5.0, (self.l - 2 * top_fan_size - fan_gap) / 2.0)
+        top_fan_x = (top_fan_x0, top_fan_x0 + top_fan_size + fan_gap)
+        top_fan_y = max(2.0, (self.w - top_fan_size) / 2.0)
+        bottom_fan_size = min(90.0, self.w - 10.0, self.l - 20.0)
+        bottom_fan_x = (self.l - bottom_fan_size) / 2.0
+        bottom_fan_y = (self.w - bottom_fan_size) / 2.0
         parts = [
             BoxPart("chassis_shell", (0, 0, 0), (self.l, self.w, self.h), "wall"),
             BoxPart("side_panel_left", (0, 0, 0), (1.5, self.w, self.h), "porousBafflePressure", c.side_panel_open_area),
@@ -92,10 +95,9 @@ class GeometryBuilder:
             BoxPart("gpu_heat_source", (gpu[0] + min(5.0, gpu_size[0] / 3), gpu[1] + min(13.0, gpu_size[1] / 3), gpu[2] + min(4.0, gpu_size[2] / 3)), gpu_inner, "semiImplicitSource"),
             BoxPart("psu_unit", psu, psu_size, "wall"),
             BoxPart("psu_heat_source", (psu[0] + min(8.0, psu_size[0] / 3), psu[1] + min(8.0, psu_size[1] / 3), psu[2] + min(8.0, psu_size[2] / 3)), psu_inner, "semiImplicitSource"),
-            BoxPart("top_fan_1", (fan_x[0], fan_y, self.h - 16), (fan_size, fan_size, 15), "fanMomentumSource"),
-            BoxPart("top_fan_2", (fan_x[1], fan_y, self.h - 16), (fan_size, fan_size, 15), "fanMomentumSource"),
-            BoxPart("bottom_fan_1", (fan_x[0], fan_y, 2), (fan_size, fan_size, 15), "fanMomentumSource"),
-            BoxPart("bottom_fan_2", (fan_x[1], fan_y, 2), (fan_size, fan_size, 15), "fanMomentumSource"),
+            BoxPart("top_fan_1", (top_fan_x[0], top_fan_y, self.h - 16), (top_fan_size, top_fan_size, 15), "fanMomentumSource"),
+            BoxPart("top_fan_2", (top_fan_x[1], top_fan_y, self.h - 16), (top_fan_size, top_fan_size, 15), "fanMomentumSource"),
+            BoxPart("bottom_fan_1", (bottom_fan_x, bottom_fan_y, 2), (bottom_fan_size, bottom_fan_size, 15), "fanMomentumSource"),
         ]
         return GeometryManifest(tuple(parts))
 

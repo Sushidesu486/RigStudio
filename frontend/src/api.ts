@@ -20,3 +20,12 @@ export async function getResult(taskId: string): Promise<Result> {
   if (!response.ok) throw new Error(await response.text())
   return await response.json() as Result
 }
+
+export async function syncCurrentDesign(request: SimulationRequest, mode: 'layout' | 'cfd', clip: number): Promise<void> {
+  const response = await fetch(`${base}/api/agent/current`, {
+    method: 'PUT',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ request, view: { mode, clip } }),
+  })
+  if (!response.ok) throw new Error(await response.text())
+}

@@ -34,7 +34,6 @@
       { "rpm": 1600, "direction": "exhaust", "enabled": true }
     ],
     "bottom_fans": [
-      { "rpm": 1200, "direction": "intake", "enabled": true },
       { "rpm": 1200, "direction": "intake", "enabled": true }
     ]
   },
