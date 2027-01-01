@@ -28,7 +28,7 @@ class AgentView(BaseModel):
     mode: Literal["layout", "cfd"] = "layout"
     clip: float = Field(default=0.0, ge=0.0, le=1.0)
     azimuth_deg: float = 38.0
-    elevation_deg: float = 28.0
+    elevation_deg: float = 40.0
     zoom: float = Field(default=1.0, gt=0.2, le=4.0)
     camera: dict | None = None
 
@@ -198,10 +198,10 @@ def _asset_manifest(parts: dict[str, BoxPart]) -> list[dict]:
 
 def _camera_manifest(request: SimulationRequest, view: AgentView) -> dict:
     l, w, h = request.chassis.length_mm, request.chassis.width_mm, request.chassis.height_mm
-    azimuth = math.radians(view.azimuth_deg)
-    elevation = math.radians(view.elevation_deg)
-    distance = math.hypot(l, w, h) * 1.15 / 1000
-    position = [distance * math.cos(elevation) * math.cos(azimuth), distance * math.cos(elevation) * math.sin(azimuth), distance * math.sin(elevation)]
+    diagonal = math.hypot(l / 1000, w / 1000, h / 1000)
+    distance = max(0.48, diagonal * 1.15)
+    # Keep this in lockstep with SceneView's default PerspectiveCamera.
+    position = [distance * 0.72, distance * 0.56, distance * 0.76]
     return {"projection": "perspective", "position_m": position, "target_m": [0, 0, 0.01], "up": [0, 1, 0], "fov_deg": 42, "near_m": 0.01, "far_m": 3.0, "zoom": view.zoom}
 
 
