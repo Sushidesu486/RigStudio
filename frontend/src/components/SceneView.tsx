@@ -61,6 +61,12 @@ function GltfAsset({ url, position, plane, scale = 1, fitSize, rotation = [0, 0,
   const asset = useMemo(() => {
     const root = new THREE.Group()
     const clone = scene.clone(true)
+    // GLTFLoader can preserve authored node matrices. Re-enable matrix updates so the
+    // chassis-local rotation and fitted scale are applied to every imported part.
+    clone.traverse(node => {
+      node.matrixAutoUpdate = true
+      node.matrixWorldNeedsUpdate = true
+    })
     root.add(clone)
     root.rotation.set(rotation[0], rotation[1], rotation[2])
     root.updateMatrixWorld(true)
@@ -83,6 +89,7 @@ function GltfAsset({ url, position, plane, scale = 1, fitSize, rotation = [0, 0,
     root.traverse(node => {
       const mesh = node as THREE.Mesh
       if (!mesh.isMesh) return
+      mesh.visible = true
       mesh.frustumCulled = false
       const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material]
       mesh.material = materials.map(material => {
