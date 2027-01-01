@@ -195,6 +195,3 @@ function FanAssembly({ position, radius, color, plane, blades, vertical = false 
 
 function temperatureColor(temp: number, range: number[]) { const t = Math.min(1, Math.max(0, (temp - range[0]) / Math.max(range[1] - range[0], 1))); return new THREE.Color().setHSL((1 - t) * .58, .82, .56) }
 
-useGLTF.preload('/models/s300-pro.glb')
-useGLTF.preload('/models/cpu.glb')
-useGLTF.preload('/models/gpu.glb')
