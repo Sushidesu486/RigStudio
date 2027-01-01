@@ -26,7 +26,7 @@ function Scene({ config, result, mode, clip }: Props) {
   const origin = (v: { x: number; y: number; z: number }): Vec3 => [v.x / 1000, v.y / 1000, v.z / 1000]
   return <group position={[-l / 2, -w / 2, -h / 2]}>
     <Suspense fallback={<ChassisModel length={l} width={w} height={h} plane={plane} />}>
-      <GltfAsset url="/models/s300-pro.glb" position={[l / 2, w / 2, h / 2]} scale={0.001} plane={plane} />
+      <GltfAsset url="/models/s300-pro.glb" position={[l / 2, w / 2, h / 2]} fitSize={[l, w, h]} rotation={[-Math.PI / 2, 0, 0]} plane={plane} />
     </Suspense>
     <CpuCooler origin={origin(cpu)} plane={plane} watts={config.thermal.cpu_watts} />
     <Suspense fallback={null}>
