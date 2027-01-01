@@ -3,8 +3,8 @@ import type { SimulationRequest } from '../types'
 
 type Props = { config: SimulationRequest; onChange: (config: SimulationRequest) => void }
 const presets: Record<string, Partial<SimulationRequest['chassis']>> = {
-  'Shiny Snake S300 Pro (top dual exhaust)': { preset: 'Shiny Snake S300 Pro (top dual exhaust)', length_mm: 312, width_mm: 135, height_mm: 193, side_panel_open_area: 0.42, cpu_duct: true },
-  'S300 Pro (open duct comparison)': { preset: 'S300 Pro (open duct comparison)', length_mm: 312, width_mm: 135, height_mm: 193, side_panel_open_area: 0.52, cpu_duct: false },
+  'Shiny Snake S300 Pro (top dual exhaust)': { preset: 'Shiny Snake S300 Pro (top dual exhaust)', length_mm: 310, width_mm: 134, height_mm: 205, side_panel_open_area: 0.42, cpu_duct: true },
+  'S300 Pro (open duct comparison)': { preset: 'S300 Pro (open duct comparison)', length_mm: 310, width_mm: 134, height_mm: 205, side_panel_open_area: 0.52, cpu_duct: false },
 }
 
 type Panel = 'top_fans' | 'bottom_fans'
@@ -25,9 +25,9 @@ export function ControlPanel({ config, onChange }: Props) {
       <Range label="Side panel open area" value={config.chassis.side_panel_open_area * 100} min={0} max={90} step={1} suffix="%" onChange={v => setChassis({ side_panel_open_area: v / 100 })} />
     </Section>
     <Section title="Component layout" icon={<Layers3 size={15} />}>
-      <Position title="CPU" value={config.hardware.cpu_position_mm} onChange={(axis, value) => setPosition('cpu_position_mm', axis, value)} max={{ x: 100, y: 70, z: 120 }} />
-      <Position title="GPU" value={config.hardware.gpu_position_mm} onChange={(axis, value) => setPosition('gpu_position_mm', axis, value)} max={{ x: 100, y: 70, z: 130 }} />
-      <Position title="SFX PSU" value={config.hardware.psu_position_mm} onChange={(axis, value) => setPosition('psu_position_mm', axis, value)} max={{ x: 100, y: 70, z: 140 }} />
+      <Position title="CPU cooler" value={config.hardware.cpu_position_mm} onChange={(axis, value) => setPosition('cpu_position_mm', axis, value)} max={{ x: 210, y: 134, z: 110 }} />
+      <Position title="GPU riser card" value={config.hardware.gpu_position_mm} onChange={(axis, value) => setPosition('gpu_position_mm', axis, value)} max={{ x: 6, y: 134, z: 80 }} />
+      <Position title="SFX PSU" value={config.hardware.psu_position_mm} onChange={(axis, value) => setPosition('psu_position_mm', axis, value)} max={{ x: 180, y: 134, z: 105 }} />
     </Section>
     <Section title="Thermal loads" icon={<Thermometer size={15} />}>
       <Range label="CPU package" value={config.thermal.cpu_watts} min={45} max={120} step={1} suffix="W" onChange={v => setThermal('cpu_watts', v)} hot />

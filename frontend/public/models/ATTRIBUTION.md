@@ -5,7 +5,8 @@ The current hardware assets are generated and exported with Blender 4.3.2 by
 and creates the visible frame, panels, mesh strips, handle, I/O, feet, cooler fins,
 heatpipes, GPU shroud/fans, and SFX-L PSU details.
 
-- `s300-pro.glb` uses the S300 Pro / KXRORS S300 envelope of 312 × 135 × 193 mm.
+- `s300-pro.glb` uses the S300 Pro envelope of 310 × 134 × 205 mm for the body, with the handle and feet modeled as external parts.
+- `motherboard.glb` is a Mini-ITX board with 170 × 170 mm mounting geometry, an LGA socket, DIMM slots, PCIe x16 slot, M.2 heatsink and rear I/O stack. It is placed vertically on the motherboard side of the A4 sandwich layout.
 - `cpu.glb` is an AXP90-X53-style low-profile cooler sized 94.5 × 95 × 53 mm.
 - `gpu.glb` is an SFF dual-fan graphics card sized 304 × 126 × 50 mm.
 - `psu.glb` is an SFX-L power supply sized 125 × 100 × 63 mm.

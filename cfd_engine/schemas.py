@@ -22,9 +22,9 @@ class FanConfig(BaseModel):
 class ChassisConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
     preset: str = "Shiny Snake S300 Pro (top dual exhaust)"
-    length_mm: float = Field(default=312, ge=220, le=450)
-    width_mm: float = Field(default=135, ge=90, le=250)
-    height_mm: float = Field(default=193, ge=130, le=320)
+    length_mm: float = Field(default=310, ge=220, le=450)
+    width_mm: float = Field(default=134, ge=90, le=250)
+    height_mm: float = Field(default=205, ge=130, le=320)
     side_panel_open_area: float = Field(default=0.42, ge=0.0, le=0.9)
     cpu_duct: bool = True
 
@@ -48,9 +48,12 @@ class HardwareConfig(BaseModel):
     psu_length_mm: float = Field(default=125, ge=80, le=160)
     psu_width_mm: float = Field(default=100, ge=70, le=130)
     psu_height_mm: float = Field(default=63, ge=40, le=80)
-    cpu_position_mm: Vec3 = Field(default_factory=lambda: Vec3(x=28, y=25, z=34))
-    gpu_position_mm: Vec3 = Field(default_factory=lambda: Vec3(x=8, y=7, z=79))
-    psu_position_mm: Vec3 = Field(default_factory=lambda: Vec3(x=8, y=18, z=120))
+    # Positions are lower-front-left coordinates in the case frame.  The
+    # motherboard and GPU are vertical in the sandwich layout, so their
+    # physical footprints are (length, thickness, height).
+    cpu_position_mm: Vec3 = Field(default_factory=lambda: Vec3(x=155, y=63, z=78))
+    gpu_position_mm: Vec3 = Field(default_factory=lambda: Vec3(x=3, y=120, z=35))
+    psu_position_mm: Vec3 = Field(default_factory=lambda: Vec3(x=8, y=98, z=98))
     cpu_fan_rpm: int = Field(default=1800, ge=800, le=3000)
     top_fans: list[FanConfig] = Field(default_factory=lambda: [FanConfig(), FanConfig()])
     bottom_fans: list[FanConfig] = Field(default_factory=lambda: [FanConfig(rpm=1200, direction="intake"), FanConfig(rpm=1200, direction="intake")])

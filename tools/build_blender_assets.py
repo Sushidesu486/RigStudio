@@ -142,7 +142,9 @@ def build_s300():
     silver = make_mat('S300 I/O metal', (0.32, 0.38, 0.44), metallic=0.78, roughness=0.25)
     rubber = make_mat('S300 feet', (0.012, 0.016, 0.02), metallic=0.05, roughness=0.65)
     led = make_mat('S300 indicator', (0.05, 0.45, 0.92), metallic=0.15, roughness=0.28, emission=(0.03, 0.35, 1.0), emission_strength=2.0)
-    L, W, H = 0.312, 0.135, 0.193
+    # S300 Pro nominal body envelope.  The handle and feet intentionally sit
+    # just outside this envelope because they are detachable external parts.
+    L, W, H = 0.310, 0.134, 0.205
     rail = 0.003
     # Structural frame and front/back solid panels.
     for x in (rail / 2, L - rail / 2):
@@ -214,6 +216,61 @@ def build_cpu():
     finish_and_export('cpu.glb')
 
 
+def build_motherboard():
+    """Build a Mini-ITX board with the mounting and clearance features used by the S300 Pro.
+
+    The board is authored in its normal desktop orientation.  SceneView rotates
+    it into the S300 Pro's vertical sandwich plane beside the GPU riser.
+    """
+    clear_scene()
+    pcb = make_mat('ITX PCB', (0.018, 0.11, 0.075), metallic=0.12, roughness=0.38)
+    pcb_edge = make_mat('ITX edge', (0.055, 0.28, 0.18), metallic=0.25, roughness=0.34)
+    black = make_mat('ITX socket', (0.018, 0.022, 0.028), metallic=0.25, roughness=0.32)
+    heatsink = make_mat('ITX heatsink', (0.30, 0.36, 0.42), metallic=0.78, roughness=0.24)
+    silver = make_mat('ITX contacts', (0.64, 0.68, 0.72), metallic=0.85, roughness=0.2)
+    gold = make_mat('ITX gold', (0.75, 0.42, 0.08), metallic=0.8, roughness=0.22)
+    blue = make_mat('ITX accent', (0.03, 0.28, 0.62), metallic=0.35, roughness=0.3, emission=(0.01, 0.08, 0.25), emission_strength=0.35)
+
+    L, W, T = 0.170, 0.170, 0.0018
+    cube('mini itx pcb', (L / 2, W / 2, T / 2), (L, W, T), pcb, 0.001)
+    # Board edge plating and four standard Mini-ITX mounting holes.
+    cube('pcb edge long', (L / 2, 0.0012, T / 2), (L - 0.008, 0.0024, T + 0.0004), pcb_edge, 0.0003)
+    cube('pcb edge short', (0.0012, W / 2, T / 2), (0.0024, W - 0.008, T + 0.0004), pcb_edge, 0.0003)
+    for x, y in ((0.010, 0.010), (0.160, 0.010), (0.010, 0.160), (0.160, 0.160)):
+        cyl('motherboard standoff hole', (x, y, -0.0002), 0.0032, 0.0024, gold, vertices=24)
+
+    # LGA socket and retention bracket.  This is the physical CPU reference
+    # used to place the AXP90 cooler in the vertical tray.
+    cube('cpu socket', (0.072, 0.090, 0.004), (0.046, 0.046, 0.004), black, 0.001)
+    cube('cpu retention frame', (0.072, 0.090, 0.0068), (0.052, 0.052, 0.002), silver, 0.0008)
+    cube('vrm heatsink left', (0.030, 0.112, 0.006), (0.022, 0.045, 0.008), heatsink, 0.001)
+    cube('vrm heatsink top', (0.060, 0.145, 0.006), (0.055, 0.018, 0.008), heatsink, 0.001)
+
+    # Two DIMM slots and their latches.
+    for x in (0.126, 0.147):
+        cube('dimm slot', (x, 0.083, 0.005), (0.007, 0.128, 0.004), black, 0.0005)
+        cube('dimm latch near', (x, 0.018, 0.007), (0.009, 0.006, 0.008), silver, 0.0005)
+        cube('dimm latch far', (x, 0.148, 0.007), (0.009, 0.006, 0.008), silver, 0.0005)
+
+    # PCIe x16 slot, M.2 heatsink and chipset area.
+    cube('pcie x16 slot', (0.019, 0.103, 0.006), (0.140, 0.008, 0.005), black, 0.0005)
+    cube('pcie slot contacts', (0.024, 0.104, 0.008), (0.126, 0.0015, 0.002), gold, 0.0002)
+    cube('m2 heatsink', (0.100, 0.043, 0.006), (0.051, 0.024, 0.006), heatsink, 0.001)
+    cube('chipset heatsink', (0.125, 0.132, 0.006), (0.026, 0.026, 0.007), blue, 0.001)
+
+    # Rear I/O stack along the board edge that meets the S300 Pro rear plate.
+    cube('rear io shield', (0.166, 0.085, 0.010), (0.003, 0.145, 0.024), silver, 0.0005)
+    for y, height in ((0.026, 0.010), (0.050, 0.014), (0.077, 0.008), (0.101, 0.014), (0.128, 0.010)):
+        cube('rear io port', (0.169, y, 0.011), (0.004, 0.015, height), black, 0.0004)
+    # Front-panel, USB and fan headers are represented as small serviceable
+    # blocks so the cable routing has a physical target in the layout view.
+    for x, y in ((0.024, 0.035), (0.024, 0.054), (0.024, 0.137), (0.083, 0.018), (0.104, 0.018)):
+        cube('board header', (x, y, 0.006), (0.012, 0.006, 0.006), black, 0.0004)
+    text_mesh('MINI-ITX', (0.107, 0.073, 0.008), 0.007, pcb_edge, extrude=0.00015)
+    text_mesh('LGA1700', (0.072, 0.090, 0.008), 0.0045, blue, extrude=0.0001)
+    finish_and_export('motherboard.glb')
+
+
 def build_gpu():
     clear_scene()
     shroud = make_mat('gpu shroud', (0.045, 0.055, 0.07), metallic=0.62, roughness=0.28)
@@ -261,6 +318,7 @@ def build_psu():
 
 if __name__ == '__main__':
     build_s300()
+    build_motherboard()
     build_cpu()
     build_gpu()
     build_psu()

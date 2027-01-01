@@ -8,9 +8,9 @@
 {
   "chassis": {
     "preset": "Shiny Snake S300 Pro (top dual exhaust)",
-    "length_mm": 312,
-    "width_mm": 135,
-    "height_mm": 193,
+    "length_mm": 310,
+    "width_mm": 134,
+    "height_mm": 205,
     "side_panel_open_area": 0.42,
     "cpu_duct": true
   },
@@ -25,9 +25,9 @@
     "psu_length_mm": 125,
     "psu_width_mm": 100,
     "psu_height_mm": 63,
-    "cpu_position_mm": { "x": 28, "y": 25, "z": 34 },
-    "gpu_position_mm": { "x": 8, "y": 7, "z": 79 },
-    "psu_position_mm": { "x": 8, "y": 18, "z": 120 },
+    "cpu_position_mm": { "x": 155, "y": 63, "z": 78 },
+    "gpu_position_mm": { "x": 3, "y": 120, "z": 35 },
+    "psu_position_mm": { "x": 8, "y": 98, "z": 98 },
     "cpu_fan_rpm": 1800,
     "top_fans": [
       { "rpm": 1600, "direction": "exhaust", "enabled": true },

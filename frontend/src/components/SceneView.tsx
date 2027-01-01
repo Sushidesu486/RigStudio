@@ -26,11 +26,18 @@ function Scene({ config, result, mode, clip }: Props) {
   const gpuSize: Vec3 = [config.hardware.gpu_length_mm / 1000, config.hardware.gpu_width_mm / 1000, config.hardware.gpu_height_mm / 1000]
   const psuSize: Vec3 = [config.hardware.psu_length_mm / 1000, config.hardware.psu_width_mm / 1000, config.hardware.psu_height_mm / 1000]
   const origin = (v: { x: number; y: number; z: number }): Vec3 => [v.x / 1000, v.y / 1000, v.z / 1000]
+  // S300 Pro is an A4 sandwich chassis.  The Mini-ITX board is vertical on
+  // the motherboard side, the GPU sits on the opposite side through a riser,
+  // and the SFX-L PSU occupies the forward bay.
+  const motherboardPosition: Vec3 = [0.132, 0.010, 0.018]
   const useImportedAssets = true
   return <group position={[-l / 2, -w / 2, -h / 2]}>
     {!useImportedAssets && <ChassisModel length={l} width={w} height={h} plane={plane} />}
     {useImportedAssets && <Suspense fallback={null}>
       <GltfAsset url="/models/s300-pro.glb" position={[0, 0, 0]} rotation={[Math.PI / 2, 0, 0]} plane={plane} />
+    </Suspense>}
+    {useImportedAssets && <Suspense fallback={null}>
+      <GltfAsset url="/models/motherboard.glb" position={motherboardPosition} rotation={[Math.PI / 2, 0, 0]} plane={plane} />
     </Suspense>}
     {!useImportedAssets && <CpuCooler origin={origin(cpu)} plane={plane} watts={config.thermal.cpu_watts} />}
     {useImportedAssets && <Suspense fallback={null}>

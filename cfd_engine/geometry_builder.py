@@ -63,9 +63,12 @@ class GeometryBuilder:
             fitted_origin = tuple(max(2.0, min(origin[i], limits[i] - fitted_size[i] - 2.0)) for i in range(3))
             return fitted_origin, fitted_size
 
-        cpu, cpu_size = fit_box((h.cpu_position_mm.x, h.cpu_position_mm.y, h.cpu_position_mm.z), (75, 75, 53))
-        gpu, gpu_size = fit_box((h.gpu_position_mm.x, h.gpu_position_mm.y, h.gpu_position_mm.z), (h.gpu_length_mm, h.gpu_width_mm, h.gpu_height_mm))
-        psu, psu_size = fit_box((h.psu_position_mm.x, h.psu_position_mm.y, h.psu_position_mm.z), (h.psu_length_mm, h.psu_width_mm, h.psu_height_mm))
+        # The visual assets and the physical S300 Pro layout use an A4
+        # sandwich orientation.  CPU cooler, GPU and PSU are therefore
+        # expressed in case axes as length × depth × height after rotation.
+        cpu, cpu_size = fit_box((h.cpu_position_mm.x, h.cpu_position_mm.y, h.cpu_position_mm.z), (95, 53, 95))
+        gpu, gpu_size = fit_box((h.gpu_position_mm.x, h.gpu_position_mm.y, h.gpu_position_mm.z), (h.gpu_length_mm, h.gpu_height_mm, h.gpu_width_mm))
+        psu, psu_size = fit_box((h.psu_position_mm.x, h.psu_position_mm.y, h.psu_position_mm.z), (h.psu_length_mm, h.psu_height_mm, h.psu_width_mm))
         cpu_inner = tuple(max(1.0, value - 14.0) for value in cpu_size)
         gpu_inner = tuple(max(1.0, value - offset) for value, offset in zip(gpu_size, (10.0, 26.0, 8.0)))
         psu_inner = tuple(max(1.0, value - 16.0) for value in psu_size)
@@ -78,7 +81,11 @@ class GeometryBuilder:
             BoxPart("chassis_shell", (0, 0, 0), (self.l, self.w, self.h), "wall"),
             BoxPart("side_panel_left", (0, 0, 0), (1.5, self.w, self.h), "porousBafflePressure", c.side_panel_open_area),
             BoxPart("side_panel_right", (self.l - 1.5, 0, 0), (1.5, self.w, self.h), "porousBafflePressure", c.side_panel_open_area),
-            BoxPart("a4_midplane", (self.l * 0.49, 1.5, 14), (2.0, self.w - 3, self.h - 28), "partition"),
+            # The S300 Pro separates the vertical motherboard and GPU lanes.
+            # Keep the divider in the physical middle of the 134 mm depth.
+            BoxPart("a4_midplane", (5, self.w * 0.49, 5), (self.l - 10, 2.0, self.h - 10), "partition"),
+            BoxPart("motherboard_tray", (132, 8, 18), (170, 2.0, 170), "wall"),
+            BoxPart("pcie_riser", (3, 64, 74), (304, 2.0, 8), "wall"),
             BoxPart("cpu_heatsink", cpu, cpu_size, "darcyForchheimer"),
             BoxPart("cpu_heat_source", (cpu[0] + min(7.0, cpu_size[0] / 3), cpu[1] + min(7.0, cpu_size[1] / 3), cpu[2] + min(4.0, cpu_size[2] / 3)), cpu_inner, "semiImplicitSource"),
             BoxPart("gpu_heatsink", gpu, gpu_size, "darcyForchheimer"),
