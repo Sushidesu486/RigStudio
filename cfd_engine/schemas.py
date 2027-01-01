@@ -51,9 +51,9 @@ class HardwareConfig(BaseModel):
     # Positions are lower-front-left coordinates in the case frame.  The
     # motherboard and GPU are vertical in the sandwich layout, so their
     # physical footprints are (length, thickness, height).
-    cpu_position_mm: Vec3 = Field(default_factory=lambda: Vec3(x=155, y=63, z=78))
-    gpu_position_mm: Vec3 = Field(default_factory=lambda: Vec3(x=3, y=120, z=35))
-    psu_position_mm: Vec3 = Field(default_factory=lambda: Vec3(x=8, y=98, z=98))
+    cpu_position_mm: Vec3 = Field(default_factory=lambda: Vec3(x=155, y=10, z=78))
+    gpu_position_mm: Vec3 = Field(default_factory=lambda: Vec3(x=3, y=70, z=35))
+    psu_position_mm: Vec3 = Field(default_factory=lambda: Vec3(x=8, y=35, z=98))
     cpu_fan_rpm: int = Field(default=1800, ge=800, le=3000)
     top_fans: list[FanConfig] = Field(default_factory=lambda: [FanConfig(), FanConfig()])
     bottom_fans: list[FanConfig] = Field(default_factory=lambda: [FanConfig(rpm=1200, direction="intake"), FanConfig(rpm=1200, direction="intake")])

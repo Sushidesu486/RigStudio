@@ -25,9 +25,9 @@
     "psu_length_mm": 125,
     "psu_width_mm": 100,
     "psu_height_mm": 63,
-    "cpu_position_mm": { "x": 155, "y": 63, "z": 78 },
-    "gpu_position_mm": { "x": 3, "y": 120, "z": 35 },
-    "psu_position_mm": { "x": 8, "y": 98, "z": 98 },
+    "cpu_position_mm": { "x": 155, "y": 10, "z": 78 },
+    "gpu_position_mm": { "x": 3, "y": 70, "z": 35 },
+    "psu_position_mm": { "x": 8, "y": 35, "z": 98 },
     "cpu_fan_rpm": 1800,
     "top_fans": [
       { "rpm": 1600, "direction": "exhaust", "enabled": true },
