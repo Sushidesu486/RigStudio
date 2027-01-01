@@ -101,9 +101,8 @@ function GltfAsset({ url, position, plane, scale = 1, fitSize, rotation = [0, 0,
         cloned.clipShadows = false
         if ('emissive' in cloned) {
           const standard = cloned as THREE.MeshStandardMaterial
-          standard.color = new THREE.Color(url.includes('gpu') ? '#8b6cff' : url.includes('cpu') ? '#68d7ff' : url.includes('psu') ? '#b4c0cc' : '#6c91ad')
-          standard.emissive = new THREE.Color(url.includes('gpu') ? '#24134f' : '#102030')
-          standard.emissiveIntensity = 0.55
+          // Preserve the Blender-authored per-part colors. Recoloring every mesh
+          // into one palette hid the heatpipes, fins, grilles, labels and I/O details.
           standard.metalness = Math.min(standard.metalness, 0.45)
           standard.roughness = Math.max(standard.roughness, 0.42)
           standard.transparent = false
