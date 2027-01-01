@@ -26,7 +26,7 @@ function Scene({ config, result, mode, clip }: Props) {
   const gpuSize: Vec3 = [config.hardware.gpu_length_mm / 1000, config.hardware.gpu_width_mm / 1000, config.hardware.gpu_height_mm / 1000]
   const psuSize: Vec3 = [config.hardware.psu_length_mm / 1000, config.hardware.psu_width_mm / 1000, config.hardware.psu_height_mm / 1000]
   const origin = (v: { x: number; y: number; z: number }): Vec3 => [v.x / 1000, v.y / 1000, v.z / 1000]
-  const useImportedAssets = false
+  const useImportedAssets = true
   return <group position={[-l / 2, -w / 2, -h / 2]}>
     {!useImportedAssets && <ChassisModel length={l} width={w} height={h} plane={plane} />}
     {useImportedAssets && <Suspense fallback={<ChassisModel length={l} width={w} height={h} plane={plane} />}>
