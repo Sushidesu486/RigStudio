@@ -17,7 +17,9 @@ function Scene({ config, result, mode, clip }: Props) {
   const l = config.chassis.length_mm / 1000
   const w = config.chassis.width_mm / 1000
   const h = config.chassis.height_mm / 1000
-  const plane = new THREE.Plane(new THREE.Vector3(1, 0, 0), -clip * l)
+  // Objects live in a chassis-centered group, so express the clip plane in world coordinates.
+  // clip=0.5 should bisect the chassis at world x=0 rather than clipping at its far edge.
+  const plane = new THREE.Plane(new THREE.Vector3(1, 0, 0), (0.5 - clip) * l)
   const cpu = config.hardware.cpu_position_mm
   const gpu = config.hardware.gpu_position_mm
   const psu = config.hardware.psu_position_mm
