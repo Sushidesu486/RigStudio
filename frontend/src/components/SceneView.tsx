@@ -92,8 +92,9 @@ function GltfAsset({ url, position, plane, scale = 1, fitSize, rotation = [0, 0,
       if (!mesh.isMesh) return
         mesh.visible = true
         mesh.frustumCulled = false
-      const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material]
-      mesh.material = materials.map(material => {
+      const hasMaterialArray = Array.isArray(mesh.material)
+      const materials = hasMaterialArray ? mesh.material : [mesh.material]
+      const clonedMaterials = materials.map(material => {
         const cloned = material.clone()
         // Keep imported hardware visible in the base layout. CFD clipping is applied to
         // the procedural field, while the physical glTF parts stay inspectable as solids.
@@ -111,6 +112,9 @@ function GltfAsset({ url, position, plane, scale = 1, fitSize, rotation = [0, 0,
         }
         return cloned
       })
+      // Keep a single material as a material object. Assigning a one-item array
+      // to geometry without groups makes Three.js skip the mesh draw call.
+      mesh.material = hasMaterialArray ? clonedMaterials : clonedMaterials[0]
     })
     return root
   }, [scene, url, scale, fitSize?.join(','), rotation.join(','), plane.constant])
