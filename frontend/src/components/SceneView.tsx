@@ -26,19 +26,24 @@ function Scene({ config, result, mode, clip }: Props) {
   const gpuSize: Vec3 = [config.hardware.gpu_length_mm / 1000, config.hardware.gpu_width_mm / 1000, config.hardware.gpu_height_mm / 1000]
   const psuSize: Vec3 = [config.hardware.psu_length_mm / 1000, config.hardware.psu_width_mm / 1000, config.hardware.psu_height_mm / 1000]
   const origin = (v: { x: number; y: number; z: number }): Vec3 => [v.x / 1000, v.y / 1000, v.z / 1000]
+  const useImportedAssets = false
   return <group position={[-l / 2, -w / 2, -h / 2]}>
-    <Suspense fallback={<ChassisModel length={l} width={w} height={h} plane={plane} />}>
+    {!useImportedAssets && <ChassisModel length={l} width={w} height={h} plane={plane} />}
+    {useImportedAssets && <Suspense fallback={<ChassisModel length={l} width={w} height={h} plane={plane} />}>
       <GltfAsset url="/models/s300-pro.glb" position={[0, 0, 0]} rotation={[Math.PI / 2, 0, 0]} plane={plane} />
-    </Suspense>
-    <Suspense fallback={<CpuCooler origin={origin(cpu)} plane={plane} watts={config.thermal.cpu_watts} />}>
+    </Suspense>}
+    {!useImportedAssets && <CpuCooler origin={origin(cpu)} plane={plane} watts={config.thermal.cpu_watts} />}
+    {useImportedAssets && <Suspense fallback={<CpuCooler origin={origin(cpu)} plane={plane} watts={config.thermal.cpu_watts} />}>
       <GltfAsset url="/models/cpu.glb" position={origin(cpu)} rotation={[Math.PI / 2, 0, 0]} plane={plane} />
-    </Suspense>
-    <Suspense fallback={<GpuModel origin={origin(gpu)} size={gpuSize} plane={plane} label={config.hardware.gpu_name} />}>
+    </Suspense>}
+    {!useImportedAssets && <GpuModel origin={origin(gpu)} size={gpuSize} plane={plane} label={config.hardware.gpu_name} />}
+    {useImportedAssets && <Suspense fallback={<GpuModel origin={origin(gpu)} size={gpuSize} plane={plane} label={config.hardware.gpu_name} />}>
       <GltfAsset url="/models/gpu.glb" position={origin(gpu)} rotation={[Math.PI / 2, 0, 0]} plane={plane} />
-    </Suspense>
-    <Suspense fallback={<PsuModel origin={origin(psu)} size={psuSize} plane={plane} label={config.hardware.psu_name} />}>
+    </Suspense>}
+    {!useImportedAssets && <PsuModel origin={origin(psu)} size={psuSize} plane={plane} label={config.hardware.psu_name} />}
+    {useImportedAssets && <Suspense fallback={<PsuModel origin={origin(psu)} size={psuSize} plane={plane} label={config.hardware.psu_name} />}>
       <GltfAsset url="/models/psu.glb" position={origin(psu)} rotation={[Math.PI / 2, 0, 0]} plane={plane} />
-    </Suspense>
+    </Suspense>}
     <PanelFans length={l} width={w} height={h} plane={plane} />
     {mode === 'cfd' && result?.streamlines.lines.map((line, index) => <Line key={index} points={line.map(([x, y, z]) => [x, y, z] as Vec3)} color={temperatureColor(line[line.length - 1]?.[3] ?? 30, result.streamlines.temperature_range_c)} lineWidth={0.7} transparent opacity={0.7} />)}
     {mode === 'cfd' && result?.streamlines.isosurfaces.map((surface, index) => <Line key={`iso-${index}`} points={surface.vertices.map(([x, y, z]) => [x, y, z] as Vec3)} color={temperatureColor(surface.level_c, result.streamlines.temperature_range_c)} lineWidth={1.2} transparent opacity={0.45} />)}
