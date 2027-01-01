@@ -10,7 +10,13 @@ type Vec3 = [number, number, number]
 type MaterialProps = { color: string; plane: THREE.Plane; transparent?: boolean; opacity?: number; metalness?: number; roughness?: number; emissive?: string; emissiveIntensity?: number }
 
 export function SceneView({ config, result, mode, clip }: Props) {
-  return <div className="scene-shell"><Canvas gl={{ antialias: true, localClippingEnabled: true }}><PerspectiveCamera makeDefault position={[0.5, 0.46, 0.52]} fov={42} /><color attach="background" args={['#0a0f17']} /><ambientLight intensity={1.55} /><directionalLight position={[2, 3, 4]} intensity={2.2} /><directionalLight position={[-2, -1, 1]} intensity={0.7} color="#79c9ff" /><Scene config={config} result={result} mode={mode} clip={clip} /><OrbitControls makeDefault enableDamping target={[0.16, 0.08, 0.1]} /></Canvas><div className="axis-label"><span className="axis-x">X</span><span className="axis-y">Y</span><span className="axis-z">Z</span></div><div className="scene-hud"><span className="live-dot" /> {mode === 'cfd' ? 'CFD FIELD / STREAMLINES' : 'S300 PRO / A4 LAYOUT'} <span className="hud-unit">SI / m</span></div></div>
+  const l = config.chassis.length_mm / 1000
+  const w = config.chassis.width_mm / 1000
+  const h = config.chassis.height_mm / 1000
+  const diagonal = Math.hypot(l, w, h)
+  const cameraDistance = Math.max(0.58, diagonal * 1.55)
+  const cameraPosition: Vec3 = [cameraDistance * 0.72, cameraDistance * 0.56, cameraDistance * 0.76]
+  return <div className="scene-shell"><Canvas gl={{ antialias: true, localClippingEnabled: true }}><PerspectiveCamera makeDefault position={cameraPosition} fov={42} /><color attach="background" args={['#0a0f17']} /><ambientLight intensity={1.55} /><directionalLight position={[2, 3, 4]} intensity={2.2} /><directionalLight position={[-2, -1, 1]} intensity={0.7} color="#79c9ff" /><Scene config={config} result={result} mode={mode} clip={clip} /><OrbitControls makeDefault enableDamping target={[0, 0, 0.01]} /></Canvas><div className="axis-label"><span className="axis-x">X</span><span className="axis-y">Y</span><span className="axis-z">Z</span></div><div className="scene-hud"><span className="live-dot" /> {mode === 'cfd' ? 'CFD FIELD / STREAMLINES' : 'S300 PRO / A4 LAYOUT'} <span className="hud-unit">SI / m</span></div></div>
 }
 
 function Scene({ config, result, mode, clip }: Props) {
