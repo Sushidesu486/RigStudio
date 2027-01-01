@@ -121,7 +121,10 @@ def finish_and_export(filename):
         if obj.type == 'MESH':
             bpy.context.view_layer.objects.active = obj
             obj.select_set(True)
-            bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+            # Bake every object transform into the mesh before glTF export. This keeps
+            # the asset origin and dimensions deterministic in Three.js, independent
+            # of exporter node-matrix updates.
+            bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
             obj.select_set(False)
     bpy.ops.object.select_all(action='SELECT')
     bpy.context.view_layer.objects.active = bpy.context.selected_objects[0] if bpy.context.selected_objects else None
