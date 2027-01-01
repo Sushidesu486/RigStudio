@@ -197,7 +197,7 @@ def build_cpu():
     # 94.5 x 95 x 53 mm overall. Keep the full cooler envelope here so
     # layout clearances and the rendered asset use the same dimensions.
     L=0.0945; W=0.095; H=0.053
-    cube('cpu cold plate', (L/2, W/2, 0.003), (L-0.002, W-0.002, 0.004), copper, 0.001)
+    cube('cpu cold plate', (L/2, W/2, 0.003), (L, W, 0.004), copper, 0.001)
     # Low-profile fin stack with visible gaps.
     for i in range(54):
         x = 0.006 + i * ((L-0.012)/53)
@@ -205,11 +205,11 @@ def build_cpu():
     # Four heatpipes crossing the fin stack.
     for y in (0.018, 0.038, 0.058, 0.078):
         cyl('cpu heatpipe', (L/2, y, 0.040), 0.0015, L-0.012, copper, axis='X', vertices=24)
-    cube('cpu fan frame', (L/2, W/2, 0.044), (0.092, 0.092, 0.006), dark, 0.002)
-    fan('cpu fan', (L/2, W/2, 0.048), 0.046, 0.003, dark, blue, axis='Z', blades=9)
+    cube('cpu fan frame', (L/2, W/2, H-0.003), (L, W, 0.006), dark, 0.002)
+    fan('cpu fan', (L/2, W/2, H-0.0015), 0.046, 0.003, dark, blue, axis='Z', blades=9)
     for x in (0.006, L-0.006):
         for y in (0.006, W-0.006):
-            cyl('cpu mount', (x, y, 0.048), 0.0016, 0.007, dark, vertices=20)
+            cyl('cpu mount', (x, y, H-0.003), 0.0016, 0.007, dark, vertices=20)
     text_mesh('AXP90-X53', (L/2, W/2, 0.052), 0.0055, blue, extrude=0.00012)
     finish_and_export('cpu.glb')
 
