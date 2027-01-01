@@ -29,19 +29,19 @@ function Scene({ config, result, mode, clip }: Props) {
   const useImportedAssets = true
   return <group position={[-l / 2, -w / 2, -h / 2]}>
     {!useImportedAssets && <ChassisModel length={l} width={w} height={h} plane={plane} />}
-    {useImportedAssets && <Suspense fallback={<ChassisModel length={l} width={w} height={h} plane={plane} />}>
+    {useImportedAssets && <Suspense fallback={null}>
       <GltfAsset url="/models/s300-pro.glb" position={[0, 0, 0]} rotation={[Math.PI / 2, 0, 0]} plane={plane} />
     </Suspense>}
     {!useImportedAssets && <CpuCooler origin={origin(cpu)} plane={plane} watts={config.thermal.cpu_watts} />}
-    {useImportedAssets && <Suspense fallback={<CpuCooler origin={origin(cpu)} plane={plane} watts={config.thermal.cpu_watts} />}>
+    {useImportedAssets && <Suspense fallback={null}>
       <GltfAsset url="/models/cpu.glb" position={origin(cpu)} rotation={[Math.PI / 2, 0, 0]} plane={plane} />
     </Suspense>}
     {!useImportedAssets && <GpuModel origin={origin(gpu)} size={gpuSize} plane={plane} label={config.hardware.gpu_name} />}
-    {useImportedAssets && <Suspense fallback={<GpuModel origin={origin(gpu)} size={gpuSize} plane={plane} label={config.hardware.gpu_name} />}>
+    {useImportedAssets && <Suspense fallback={null}>
       <GltfAsset url="/models/gpu.glb" position={origin(gpu)} rotation={[Math.PI / 2, 0, 0]} plane={plane} />
     </Suspense>}
     {!useImportedAssets && <PsuModel origin={origin(psu)} size={psuSize} plane={plane} label={config.hardware.psu_name} />}
-    {useImportedAssets && <Suspense fallback={<PsuModel origin={origin(psu)} size={psuSize} plane={plane} label={config.hardware.psu_name} />}>
+    {useImportedAssets && <Suspense fallback={null}>
       <GltfAsset url="/models/psu.glb" position={origin(psu)} rotation={[Math.PI / 2, 0, 0]} plane={plane} />
     </Suspense>}
     <PanelFans length={l} width={w} height={h} plane={plane} />
