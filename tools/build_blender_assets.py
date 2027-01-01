@@ -145,10 +145,14 @@ def build_s300():
     L, W, H = 0.312, 0.135, 0.193
     rail = 0.003
     # Structural frame and front/back solid panels.
-    for x in (rail/2, L-rail/2):
-        for y in (rail/2, W-rail/2):
-            for z in (rail/2, H-rail/2):
-                cube('frame rail', (x, y, z), (rail, rail, H if z == H-rail/2 else rail), edge, 0.0007)
+    for x in (rail / 2, L - rail / 2):
+        for y in (rail / 2, W - rail / 2):
+            cube('vertical frame rail', (x, y, H / 2), (rail, rail, H), edge, 0.0007)
+    for z in (rail / 2, H - rail / 2):
+        for y in (rail / 2, W - rail / 2):
+            cube('length frame rail', (L / 2, y, z), (L, rail, rail), edge, 0.0007)
+        for x in (rail / 2, L - rail / 2):
+            cube('width frame rail', (x, W / 2, z), (rail, W, rail), edge, 0.0007)
     cube('front solid panel', (rail/2, W/2, H/2), (rail, W-0.008, H-0.008), black, 0.001)
     cube('rear io plate', (L-rail/2, W/2, H/2), (rail, W-0.008, H-0.008), mesh, 0.0007)
     # Side and top/bottom perforated mesh. Thin crossing strips read as real perforation at this scale.
