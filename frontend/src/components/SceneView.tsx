@@ -40,7 +40,9 @@ function Scene({ config, result, mode, clip }: Props) {
   return <group position={[-l / 2, -w / 2, -h / 2]}>
     {!useImportedAssets && <ChassisModel length={l} width={w} height={h} plane={plane} />}
     {useImportedAssets && <Suspense fallback={null}>
-      <GltfAsset url="/models/s300-pro.glb" position={[0, 0, 0]} plane={plane} />
+      {/* glTF is Y-up. Rotate the exported S300 Pro into the shared
+          x=length, y=depth, z=height case frame, matching every fitted part. */}
+      <GltfAsset url="/models/s300-pro.glb" position={[0, 0, 0]} rotation={[Math.PI / 2, 0, 0]} plane={plane} />
     </Suspense>}
     {/* The shared envelope stays visible while the perforated chassis asset is
         inspected. It makes the exact CAD coordinate frame obvious through the
