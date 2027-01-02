@@ -79,20 +79,68 @@ def torus(name, loc, major, minor, mat, rotation=(0, 0, 0)):
     return obj
 
 
+def fan_blade(name, loc, radius, thickness, mat, angle, axis='Z'):
+    """Create a shallow swept fan blade instead of a radial rectangular bar."""
+    inner = radius * 0.18
+    outer = radius * 0.86
+    samples = (
+        (inner, angle - 0.24),
+        (outer * 0.68, angle + 0.02),
+        (outer, angle + 0.16),
+        (outer * 0.92, angle + 0.34),
+        (inner * 1.05, angle + 0.08),
+    )
+    points = [(r * math.cos(a), r * math.sin(a)) for r, a in samples]
+    half = max(thickness * 0.18, 0.00025)
+    vertices = [(x, y, -half) for x, y in points] + [(x, y, half) for x, y in points]
+    count = len(points)
+    faces = [tuple(range(count)), tuple(range(count, count * 2))]
+    faces.extend((i, (i + 1) % count, (i + 1) % count + count, i + count) for i in range(count))
+    mesh = bpy.data.meshes.new(f'{name}_mesh')
+    mesh.from_pydata(vertices, [], faces)
+    mesh.update()
+    obj = bpy.data.objects.new(name, mesh)
+    bpy.context.collection.objects.link(obj)
+    obj.location = loc
+    if axis == 'Y':
+        obj.rotation_euler[0] = math.pi / 2
+    elif axis == 'X':
+        obj.rotation_euler[1] = math.pi / 2
+    if mat:
+        obj.data.materials.append(mat)
+    bevel = obj.modifiers.new('blade edge radius', 'BEVEL')
+    bevel.width = min(thickness * 0.18, 0.00035)
+    bevel.segments = 2
+    bpy.context.view_layer.objects.active = obj
+    obj.select_set(True)
+    bpy.ops.object.modifier_apply(modifier=bevel.name)
+    obj.select_set(False)
+    return obj
+
+
 def fan(name, loc, radius, thickness, mat_frame, mat_blade, axis='Z', blades=9):
-    cyl(f'{name}_frame', loc, radius, thickness, mat_frame, axis=axis, vertices=64, bevel=0.0006)
-    # Blades are flat prisms arranged in the fan's face plane.
+    # A real fan reads as an outer ring, four spokes, a hub and swept blades.
+    rotation = (0, 0, 0)
+    if axis == 'Y':
+        rotation = (math.pi / 2, 0, 0)
+    elif axis == 'X':
+        rotation = (0, math.pi / 2, 0)
+    torus(f'{name}_frame_ring', loc, radius * 0.90, max(thickness * 0.48, 0.0008), mat_frame, rotation=rotation)
+    for i in range(4):
+        angle = i * math.pi / 2
+        x = loc[0] + math.cos(angle) * radius * 0.44
+        y = loc[1] + math.sin(angle) * radius * 0.44
+        z = loc[2]
+        brace = cube(f'{name}_frame_spoke_{i:02d}', (x, y, z), (radius * 0.74, max(thickness * 0.45, 0.001), max(thickness * 0.45, 0.001)), mat_frame, bevel=0.0003)
+        brace.rotation_euler[2] = angle
+        if axis == 'Y':
+            brace.rotation_euler[0] = math.pi / 2
+        elif axis == 'X':
+            brace.rotation_euler[1] = math.pi / 2
+    # Swept blades are individual shallow meshes arranged around the hub.
     for i in range(blades):
         a = i * 2 * math.pi / blades
-        x = loc[0] + math.cos(a) * radius * 0.34
-        y = loc[1] + math.sin(a) * radius * 0.34
-        z = loc[2] + (thickness * 0.55 if axis == 'Z' else 0)
-        blade = cube(f'{name}_blade_{i:02d}', (x, y, z), (radius * 0.92, radius * 0.16, max(thickness * 0.25, 0.0008)), mat_blade, bevel=0.0005)
-        blade.rotation_euler[2] = a + 0.22
-        if axis == 'Y':
-            blade.rotation_euler[0] = math.pi / 2
-        elif axis == 'X':
-            blade.rotation_euler[1] = math.pi / 2
+        fan_blade(f'{name}_blade_{i:02d}', loc, radius, thickness, mat_blade, a, axis=axis)
     cyl(f'{name}_hub', loc, radius * 0.17, thickness * 1.3, mat_blade, axis=axis, vertices=32, bevel=0.0005)
 
 
