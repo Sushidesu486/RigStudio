@@ -32,11 +32,10 @@ function Scene({ config, result, mode, clip }: Props) {
   const gpuSize: Vec3 = [config.hardware.gpu_length_mm / 1000, config.hardware.gpu_width_mm / 1000, config.hardware.gpu_height_mm / 1000]
   const psuSize: Vec3 = [config.hardware.psu_length_mm / 1000, config.hardware.psu_width_mm / 1000, config.hardware.psu_height_mm / 1000]
   const origin = (v: { x: number; y: number; z: number }): Vec3 => [v.x / 1000, v.y / 1000, v.z / 1000]
-  const rotatedAnchor = (v: { x: number; y: number; z: number }, depthMm: number): Vec3 => [v.x / 1000, (v.y + depthMm) / 1000, v.z / 1000]
+  const centerOf = (v: { x: number; y: number; z: number }, size: Vec3): Vec3 => [(v.x / 1000) + size[0] / 2, (v.y / 1000) + size[1] / 2, (v.z / 1000) + size[2] / 2]
   // S300 Pro is an A4 sandwich chassis.  The Mini-ITX board is vertical on
   // the motherboard side, the GPU sits on the opposite side through a riser,
   // and the SFX-L PSU occupies the forward bay.
-  const motherboardPosition: Vec3 = [0.132, 0.010, 0.018]
   const useImportedAssets = true
   return <group position={[-l / 2, -w / 2, -h / 2]}>
     {!useImportedAssets && <ChassisModel length={l} width={w} height={h} plane={plane} />}
@@ -44,19 +43,19 @@ function Scene({ config, result, mode, clip }: Props) {
       <GltfAsset url="/models/s300-pro.glb" position={[0, 0, 0]} rotation={[Math.PI / 2, 0, 0]} plane={plane} />
     </Suspense>}
     {useImportedAssets && <Suspense fallback={null}>
-      <GltfAsset url="/models/motherboard.glb" position={motherboardPosition} rotation={[Math.PI / 2, 0, 0]} plane={plane} />
+      <GltfAsset url="/models/motherboard.glb" position={[0.217, 0.009, 0.103]} fitSize={[0.170, 0.002, 0.170]} rotation={[Math.PI / 2, 0, 0]} plane={plane} />
     </Suspense>}
     {!useImportedAssets && <CpuCooler origin={origin(cpu)} plane={plane} watts={config.thermal.cpu_watts} />}
     {useImportedAssets && <Suspense fallback={null}>
-      <GltfAsset url="/models/cpu.glb" position={rotatedAnchor(cpu, 53)} rotation={[Math.PI / 2, 0, 0]} plane={plane} />
+      <GltfAsset url="/models/cpu.glb" position={centerOf(cpu, [0.095, 0.053, 0.095])} fitSize={[0.095, 0.053, 0.095]} rotation={[Math.PI / 2, 0, 0]} plane={plane} />
     </Suspense>}
     {!useImportedAssets && <GpuModel origin={origin(gpu)} size={gpuSize} plane={plane} label={config.hardware.gpu_name} />}
     {useImportedAssets && <Suspense fallback={null}>
-      <GltfAsset url="/models/gpu.glb" position={rotatedAnchor(gpu, config.hardware.gpu_height_mm)} rotation={[Math.PI / 2, 0, 0]} plane={plane} />
+      <GltfAsset url="/models/gpu.glb" position={centerOf(gpu, [gpuSize[0], gpuSize[2], gpuSize[1]])} fitSize={[gpuSize[0], gpuSize[2], gpuSize[1]]} rotation={[Math.PI / 2, 0, 0]} plane={plane} />
     </Suspense>}
     {!useImportedAssets && <PsuModel origin={origin(psu)} size={psuSize} plane={plane} label={config.hardware.psu_name} />}
     {useImportedAssets && <Suspense fallback={null}>
-      <GltfAsset url="/models/psu.glb" position={rotatedAnchor(psu, config.hardware.psu_height_mm)} rotation={[Math.PI / 2, 0, 0]} plane={plane} />
+      <GltfAsset url="/models/psu.glb" position={centerOf(psu, [psuSize[0], psuSize[2], psuSize[1]])} fitSize={[psuSize[0], psuSize[2], psuSize[1]]} rotation={[Math.PI / 2, 0, 0]} plane={plane} />
     </Suspense>}
     <PanelFans length={l} width={w} height={h} plane={plane} />
     {mode === 'cfd' && result?.streamlines.lines.map((line, index) => <Line key={index} points={line.map(([x, y, z]) => [x, y, z] as Vec3)} color={temperatureColor(line[line.length - 1]?.[3] ?? 30, result.streamlines.temperature_range_c)} lineWidth={0.7} transparent opacity={0.7} />)}
@@ -89,13 +88,16 @@ function GltfAsset({ url, position, plane, scale = 1, fitSize, rotation = [0, 0,
     root.scale.setScalar(scale)
     root.updateMatrixWorld(true)
     if (fitSize) {
-      const initial = new THREE.Box3().setFromObject(root)
-      const size = initial.getSize(new THREE.Vector3())
-      root.scale.multiply(new THREE.Vector3(
-        fitSize[0] / Math.max(size.x, 1e-6),
-        fitSize[1] / Math.max(size.y, 1e-6),
-        fitSize[2] / Math.max(size.z, 1e-6),
-      ))
+      // Assets are authored in local x/y/z and then rotated into the A4
+      // sandwich case. For the quarter-turn used here, local y maps to world
+      // z and local z maps to world y. Scale in local axes so the final world
+      // envelope exactly matches the CFD manifest.
+      const local = new THREE.Box3().setFromObject(clone).getSize(new THREE.Vector3())
+      const quarterTurnX = Math.abs(Math.abs(rotation[0]) - Math.PI / 2) < 1e-4 && Math.abs(rotation[1]) < 1e-4 && Math.abs(rotation[2]) < 1e-4
+      const targetScale = quarterTurnX
+        ? new THREE.Vector3(fitSize[0] / Math.max(local.x, 1e-6), fitSize[2] / Math.max(local.y, 1e-6), fitSize[1] / Math.max(local.z, 1e-6))
+        : new THREE.Vector3(fitSize[0] / Math.max(local.x, 1e-6), fitSize[1] / Math.max(local.y, 1e-6), fitSize[2] / Math.max(local.z, 1e-6))
+      root.scale.multiply(targetScale)
       root.updateMatrixWorld(true)
       const fitted = new THREE.Box3().setFromObject(root)
       const center = fitted.getCenter(new THREE.Vector3())
