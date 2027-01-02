@@ -98,15 +98,22 @@ def _smlib_intersection(module: Any, a: _Box, b: _Box) -> float:
     """
     primitives = getattr(module, "primitives", module)
     booleans = getattr(module, "booleans", module)
-    ac = tuple((a.lo[i] + a.hi[i]) / 2 for i in range(3))
-    bc = tuple((b.lo[i] + b.hi[i]) / 2 for i in range(3))
     asize = tuple(a.hi[i] - a.lo[i] for i in range(3))
     bsize = tuple(b.hi[i] - b.lo[i] for i in range(3))
-    first = primitives.create_box(ac, *asize)
-    second = primitives.create_box(bc, *bsize)
+    # usd-brep 2.x takes the lower corner for create_box.  SMLib owns the
+    # temporary solids and consumes them during boolean_intersection.
+    first = primitives.create_box(a.lo, *asize)
+    second = primitives.create_box(b.lo, *bsize)
     result = booleans.boolean_intersection(first, second)
     info = result.info() if hasattr(result, "info") else {}
-    return float(info.get("volume", 0.0))
+    if info.get("volume") is not None:
+        return float(info["volume"])
+    compute_volume = getattr(module, "compute_volume", None)
+    if compute_volume is None:
+        compute_volume = getattr(getattr(module, "measure", None), "compute_volume", None)
+    if compute_volume is None:
+        raise RuntimeError("usd_brep does not expose a volume operation")
+    return float(compute_volume(result))
 
 
 def validate_manifest(manifest: GeometryManifest, clearance_mm: float = 0.5) -> dict:
