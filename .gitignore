@@ -11,3 +11,4 @@ frontend/.vite/
 *.tsbuildinfo
 
 .runtime-data/
+.thermoitx-data/
