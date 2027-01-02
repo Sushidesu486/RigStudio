@@ -1,9 +1,9 @@
 # RigStudio 产品与工程总合同（Product Contract）
 
-> **文档状态**：v1.0-draft（冻结前审阅版）  
+> **文档状态**：v1.0（核心决策已定稿，Gate 0 就绪）  
 > **基准提交**：`1f8d7be`（`origin/main`）  
 > **适用仓库**：`RigStudio`（`https://github.com/Sushidesu486/RigStudio.git`）  
-> **整合来源**：产品总纲、CAD/装配合同、热仿真合同、Agent/API/UX/公网验收合同，并吸收既有文档 `docs/product-goal.md`、`docs/architecture.md`、`docs/assembly-collision.md`、`docs/agent-interface.md`、`docs/research-cad-assets.md`、`docs/schema.md` 及当前代码库实况。
+> **整合来源**：产品总纲、CAD/装配合同、热仿真合同、Agent/API/UX/公网验收合同，并吸收既有文档 `docs/product-goal.md`、`docs/architecture.md`、`docs/assembly-collision.md`、`docs/agent-interface.md`、`docs/research-cad-assets.md`、`docs/schema.md`、`S-entri`（`auth.shouss.top`）接入规范及当前代码库实况。
 
 ---
 
@@ -38,6 +38,14 @@
 - **公网页面验收**：`https://rigstudio.shouss.top/` 页面顶栏已验收显示 `ASSEMBLY VALID`。
 
 > **现状坦诚披露**：基线证明了“服务链路 + SMLib 接入 + 基础 glTF 展示 + 公网部署”已经跑通，但代码库内仍存在若干原型期遗留捷径（如 SMLib 当前仅对包络盒做布尔求交、OpenFOAM 后处理存在静默回退到 `_synthetic` 的风险、机箱外边界仍为绝热封闭盒等）。本合同将在各章节逐一标明**当前实况（As-Is）**与**合同目标（To-Be）**，并在第 11、12 章通过 Gate 门禁与证据清单彻底消灭半成品状态。
+
+### 1.4 已拍板的产品级决策（Locked Decisions）
+
+1. **统一品牌命名**：对外 UI、API 标题、文档与新接口统一更名为 **RigStudio**；底层 `a700` 的 systemd 服务（`thermoitx-api`）与 `THERMOITX_*` 环境变量在过渡期保留兼容别名，避免破坏线上运行基线。
+2. **无原厂 STEP 零件的 v1 保真度口径**：对暂无公开原厂 STEP 的 4 类组件（`S300 Pro`、`ASUS ROG STRIX B760-I`、`Thermalright AXP90-X53`、`SFX-L PSU`），首版采用**官方图纸 + 实测包络约束的高精参数化重建**，并在资产清单中诚实标注 `fidelity: "parametric_reconstruction"`。
+3. **OpenFOAM 求解算力与耗时策略**：`a700` 上单次真实计算**以精度为主、不设人为短超时上限**；后续通过域分解并行（`decomposePar` + MPI + `reconstructPar`）做并行优化，单算例资源上限为**占满一整颗 CPU Socket**。
+4. **稳态热运算收敛阈值（`eps`）**：以稳态 `buoyantSimpleFoam` 残差阈值 `eps` 为核心停止准则（详见第 7.4 节），不再被过短的步数上限草率截断。
+5. **公网写操作鉴权**：统一接入 **`auth.shouss.top`（Sentri IdP）**，浏览器端采用 Sentri ForwardAuth（`.shouss.top` SSO Cookie），无浏览器 Agent / CLI 端采用 Sentri Scoped Access Token（`sat_...`，`GET /auth/session` 校验，`aud="rigstudio"`），详见第 8.5 节与第 10.2 节。
 
 ---
 
@@ -251,7 +259,7 @@ glTF 标准为 Y-up，而 RigStudio 机箱坐标系为 Z-up。每个资产在箱
 | `chassis` | `length_mm [220,450]`、`width_mm [90,250]`、`height_mm [130,320]`、`side_panel_open_area [0,0.9]`、`cpu_duct (bool)` | `310 / 134 / 205 / 0.42 / true` | **差距**：`side_panel_open_area` 与 `cpu_duct` 目前未写入 OpenFOAM 字典；Gate 3 必须全部真实生效 |
 | `thermal` | `cpu_watts [45,120]`、`gpu_watts [150,320]`、`psu_watts [0,150]`、`ambient_c [-20,60]` | `85 / 160 / 45 / 25` | **差距**：`schemas.py` 当前默认 `gpu_watts=250`，与前端/文档 `160 W`（Palit 4060 Ti TDP）不一致；Gate 1 统一为 `160 W` |
 | `hardware` | 具名尺寸、位置、`cpu_fan_rpm [800,3000]`、`top_fans[2]`、`bottom_fans[1]`（每扇 `rpm [800,2200]`、`direction: exhaust\|intake`、`enabled: bool`） | 见第 2.1/5.1 节 | **差距**：`cpu_fan_rpm` 当前未写入 `fvOptions`；Gate 3 必须驱动 CPU 下压风道动量源 |
-| 求解控制 | `max_steps [20,800]`（可按 Gate 3 评估调大上限）、`refinement_level [1,4]` | `800 / 2` | 控制 `controlDict.endTime` 与 `snappyHexMesh` 表面加密等级 |
+| 求解控制 | `max_steps`（高上限安全保护，默认提高至 `4000`，以达标 `eps` 提前收敛退出为主）、`refinement_level [1,4]`、`convergence_eps`（收敛阈值配置） | `4000 / 2 / 1e-4 (h,T 1e-5)` | 控制 `controlDict.endTime`、`fvSolution.residualControl` 与 `snappyHexMesh` 表面加密等级 |
 
 ### 7.2 物理模型与边界条件合同
 
@@ -272,14 +280,21 @@ glTF 标准为 Y-up，而 RigStudio 机箱坐标系为 Z-up。每个资产在箱
   2. 每个已启用的 `cellZone`（`cpu_heat_source`、`gpu_heat_source`、`psu_heat_source` 及已启用风扇区）单元数必须 `> 0`，并在 `case` 日志中显式记录各区单元数与体积；若任一源区为 0 单元，直接终止算例并返回 `mesh_failed`。
   3. 移除当前 `runner.py` 中遇到 `Bad token` 盲目删网格重试一次却不查根因的脆弱做法，记录完整 `blockMesh.log`、`snappyHexMesh.log`、`checkMesh.log`、`topoSet.log`、`solver.log`。
 
-### 7.4 收敛判定合同（Convergence）
+### 7.4 收敛判定合同（Convergence & `eps`）
 
-- **监控指标**：每步解析 `p_rgh`（continuity）、`h/T`（temperature）、`U`（velocity）残差并通过 `GET /api/tasks/{task_id}` 实时上报。
-- **收敛标准（同时满足）**：
-  1. OpenFOAM 满足 `fvSolution.SIMPLE.residualControl`（`p_rgh`, `U`, `h`, `T`, `k`, `omega` 均 `< 1e-4`），日志确认收敛；
-  2. 物理量无 `NaN`/`Inf`，且温度处于合理物理区间（`T_min ≥ ambient_c - 1 °C`，无非物理发散）；
-  3. 进出风质量守恒误差与全箱稳态能量守恒误差（`|Q_in - Q_out| / Q_in`）记录在结果摘要中并在约定容差内（Gate 3 设定初版阈值，如质量误差 `< 2%`、能量误差 `< 10%`）。
-- **未收敛处理**：跑满 `max_steps` 仍未收敛时，`converged` 必须为 `false`，且 UI 与 API 必须清晰标示未收敛状态（具体是否将其直接标为 `failed` 见第 13 章待决策项 #4）。
+> **概念说明**：“未收敛”专指稳态热流体求解（`buoyantSimpleFoam` SIMPLE 迭代）在达到最大迭代保护步数前，流场与温度场的代数方程残差仍未降到收敛阈值 `eps` 以下，或物理场出现震荡/发散。
+
+- **监控指标**：每步解析 `p_rgh`（continuity）、`h/T`（temperature/energy）、`U`（velocity）残差并通过 `GET /api/tasks/{task_id}` 实时上报，同时追踪 CPU/GPU 区域温度随迭代步的漂移量 `ΔT`。
+- **最小收敛阈值 `eps` 与退出准则（精度为主，同时满足）**：
+  1. **残差门槛（`fvSolution.SIMPLE.residualControl`）**：`p_rgh ≤ eps_p (1e-4)`、`U ≤ eps_u (1e-4)`、`h / T ≤ eps_t (1e-5)`、`k, omega ≤ 1e-4`（能量方程采用更严格的 `1e-5`，确保热场稳定）；
+  2. **温度稳态判据**：最近 50 步内 `|ΔT_cpu_max| < 0.05 °C` 且 `|ΔT_gpu_max| < 0.05 °C`；
+  3. **物理与守恒检查**：无 `NaN`/`Inf`，`T_min ≥ ambient_c - 1 °C`，进出风质量守恒误差 `< 2%`、全箱稳态能量守恒误差 `|Q_in - Q_out| / Q_in < 5%`（Gate 3 初版允许 `< 10%`，Gate 5 收紧至 `< 5%`）。
+- **算力与安全上限策略**：
+  - `a700` 单次真实求解**不设人为短时间超时**（移除硬编码 3600s 强杀，或允许生产配置为无上限），仅保留发散熔断（残差 `> 1e3` 或出现 `NaN`/`Floating point exception` 立即中止）与高迭代步安全上限（如默认 `max_steps = 4000`，以达到 `eps` 提前自然收敛为主）。
+  - 并行优化路线：后续接入 `decomposePar` / `mpirun` / `reconstructPar`，单算例核心数上限绑定至 `a700` **单颗物理 CPU Socket 的全部物理核**（通过环境变量与 NUMA 亲和性配置，避免跨 Socket 访存退化）。
+- **未达 `eps`（未收敛）处理**：
+  - 若触发发散熔断：立即终止并标为 `status = "failed"`（`stage = "solver_diverged"`）。
+  - 若跑满安全步数上限仍未达到 `eps`：`converged` 必须为 `false`，不得标为 `Converged field`；是否直接标为 `failed` 或保留诊断场（附显眼 `UNCONVERGED` 警告）按第 13 节最终确认执行。
 
 ### 7.5 结果载荷与后处理合同（Results）
 
@@ -337,8 +352,23 @@ glTF 标准为 Y-up，而 RigStudio 机箱坐标系为 Z-up。每个资产在箱
 ### 8.4 无浏览器 CLI 桥接（`tools/rigstudio_agent.py`）
 
 - 保持**零外部依赖**（仅 Python 3 标准库），支持 `--base-url` 与 `RIGSTUDIO_URL`（默认 `https://rigstudio.shouss.top`）。
+- 写操作凭据通过环境变量 `RIGSTUDIO_TOKEN`（Sentri 签发的 `sat_...` Scoped Access Token）以 `Authorization: Bearer <token>` 传递，绝不依赖浏览器 Cookie。
 - 已有子命令：`capabilities`、`current`、`inspect`、`render`、`preview`。
 - **Gate 4 补齐子命令**：`assembly`、`apply`（`PUT` + `--expected-revision`）、`simulate`、`status`、`results`，确保命令行 Agent 无需手写 `curl` 即可完成全流程。
+
+### 8.5 公网写操作鉴权合同（接入 `auth.shouss.top` / Sentri）
+
+参考本机 `S-entri` 仓库（`deploy/ha/README.md`、`docs/idp-ha-design.md`、`docs/session-api.md`），RigStudio 复用统一身份中心 **`https://auth.shouss.top`**，不自建账号密码库：
+
+1. **受保护接口边界**：
+   - **写操作 / 算力入口（强制鉴权）**：`PUT /api/agent/current`、`POST /api/simulations`（及后续任何修改状态或触发算力的端点）。
+   - **只读与无副作用接口**：`GET /api/health`、`GET /api/agent/capabilities`、`GET /api/agent/current`、`GET /api/agent/current/assembly`、`GET /api/agent/current/render.svg`、`POST /api/agent/preview`、`POST /api/agent/assembly`、`POST /api/agent/render.svg`、`GET /api/tasks/{id}`、`GET /api/tasks/{id}/results` 可按部署策略开放只读或全站受控。
+2. **双通道身份验证（浏览器 SSO + 无浏览器 Agent）**：
+   - **浏览器通道（ForwardAuth）**：前置反代（Caddy）配置 Sentri `forward_auth`（主备自动 failover 至 Primary/Standby 的 `/auth/verify`），入口先清除客户端伪造的 `Remote-User` / `Remote-Sub` / `Remote-Auth-Level`，校验通过后注入真实身份头，并在转发上游前剥离 `sentri_session` Cookie（防上游泄露 T9）。RigStudio API **仅在请求来自可信反代（`RIGSTUDIO_TRUSTED_PROXIES`）时**接受 `Remote-User` / `Remote-Sub` / `Remote-Auth-Level`。
+   - **无浏览器 Agent / CLI 通道（Scoped Access Token）**：通过 Sentri `sentri-admin token issue` 或 OAuth2 Device Flow 签发 `sat_...` 令牌（`aud = "rigstudio"`，`scopes` 如 `rigstudio:write`、`rigstudio:simulate`）。RigStudio 后端调用 Sentri `GET /auth/session`（支持逗号分隔的主备多端点 failover：`RIGSTUDIO_SENTRI_ENDPOINTS`）校验 `Authorization: Bearer sat_...`，严格检查 `aud == "rigstudio"` 与所需 `scope`。
+3. **Fail-Closed 安全不变量**：
+   - 写操作在 Sentri 返回 `401` / `403` 或全部认证端点不可达（`503`）时必须严格拒绝（Fail-Closed），绝不静默放行。
+   - 仅本地开发/单元测试允许显式关闭鉴权（`RIGSTUDIO_AUTH_MODE=disabled`）；生产部署固定 `RIGSTUDIO_AUTH_MODE=sentri`。
 
 ---
 
@@ -381,8 +411,8 @@ glTF 标准为 Y-up，而 RigStudio 机箱坐标系为 Z-up。每个资产在箱
 |---|---|
 | 公网入口 | `https://rigstudio.shouss.top`（HTTPS TLS，反向代理前端静态构建产物与 `/api/*`） |
 | API 进程 | systemd 服务 `thermoitx-api`（`active`），运行于 `.venv312`（CPython `3.12.13` + `usd-brep 2.0.0`） |
-| 关键环境变量 | `THERMOITX_COLLISION_KERNEL=smlib`、`THERMOITX_DEMO_MODE=0`、`THERMOITX_MESH_MODE=snappy`、`THERMOITX_OPENFOAM_IMAGE=<v2412-image>`、`THERMOITX_DATA_DIR=<persistent-path>` |
-| 求解执行层 | OpenFOAM v2412 Docker 容器（隔离权限 `--user uid:gid`，CPU 限额 `THERMOITX_OPENFOAM_CPUS`，硬超时 `3600s`） |
+| 关键环境变量 | `THERMOITX_COLLISION_KERNEL=smlib`、`THERMOITX_DEMO_MODE=0`、`THERMOITX_MESH_MODE=snappy`、`THERMOITX_OPENFOAM_IMAGE=<v2412-image>`、`THERMOITX_DATA_DIR=<persistent-path>`、`RIGSTUDIO_AUTH_MODE=sentri`、`RIGSTUDIO_SENTRI_ENDPOINTS=<primary,standby>`、`RIGSTUDIO_OPENFOAM_SOCKET_CORES=<1-socket-cores>` |
+| 求解执行层 | OpenFOAM v2412 Docker 容器（隔离权限 `--user uid:gid`，单次计算无短超时上限、以达 `eps` 收敛为主；后续并行优化上限绑定单颗 CPU Socket 全部物理核） |
 | 任务持久化与恢复 | 任务记录与原始请求持久化于 `THERMOITX_DATA_DIR/tasks/*.json`（及可选 Redis/Celery）；API 启动自动触发 `recover_incomplete_tasks` 恢复未完成任务 |
 | 设计状态持久化 | `THERMOITX_DATA_DIR/agent-current.json` 原子写入，服务重启不丢失最新布局与 `revision` |
 
@@ -429,13 +459,16 @@ glTF 标准为 Y-up，而 RigStudio 机箱坐标系为 Z-up。每个资产在箱
 
 ---
 
-## 13. 仍需用户决策的事项（Open Decisions）
+## 13. 已确认决策与剩余待确认微调项
 
-在启动 Gate 1 运行时代码改造前，以下 6 项策略需要用户拍板确认：
+### 13.1 已确认事项（已合入本合同）
 
-1. **命名与品牌统一口径**：对外 UI（当前顶栏仍显示 `THERMO ITX`）、API Title（`ThermoITX API`）是否统一更名为 **RigStudio**？底层 systemd 服务名（`thermoitx-api`）与环境变量前缀（`THERMOITX_*`）是否保持现状以维持 `a700` 运维兼容，还是同步迁移？
-2. **无原厂 STEP 零件的 v1 保真度上限**：目前 `S300 Pro`、`ASUS ROG STRIX B760-I`、`Thermalright AXP90-X53`、`SFX-L PSU` 无公开原厂 STEP 文件，当前归类为 `parametric_reconstruction`。首版是否接受“按官方图纸与实测外包络建立高精度参数化 BRep/GLB 并诚实标注 `parametric_reconstruction`”，还是要求补充实测扫描/第三方实测 STEP 再进入 Gate 2？
-3. **OpenFOAM v1 单次求解耗时预算与物理深度**：在 `a700` 上单次真实 `snappyHexMesh + buoyantSimpleFoam` 期望耗时上限是多少（例如 ≤ 3 分钟交互级，还是允许 5–15 分钟更高网格精度）？以及是否确认首版停留在“单流体域 + 真实开孔/多孔侧板 + 风扇模型”，将多域共轭传热（CHT）明确排到 Gate 5 / v1.1？
-4. **未收敛算例（`converged: false`）的 API 状态语义**：当 `buoyantSimpleFoam` 跑满 `max_steps` 但残差未达阈值时，您希望系统将其标为 `status="succeeded"` + 显眼 `converged: false` 警示（允许查看当前场用于排错），还是直接标为 `status="failed"` 阻断结果展示？
-5. **公网写操作与算力保护（鉴权策略）**：`https://rigstudio.shouss.top` 当前的 `PUT /api/agent/current` 与 `POST /api/simulations` 无鉴权。公网环境是否需要引入 Bearer Token / API Key 保护写入与 OpenFOAM 算力（只读接口公开或全站受保护）？
-6. **分支合并与 Gate 1 启动授权**：本合同文档提交在 `Sushidesu486/tripletail` 分支（基于最新 `main` 提交 `1f8d7be`）。审阅通过后，是否直接合并入 `main` 并按 **Gate 1（反假结果止血与单一真源修复）** 开始逐项改造？
+- **品牌统一**：统一更名为 **RigStudio**（运维层保留 `thermoitx-api` / `THERMOITX_*` 兼容别名）。
+- **无原厂 STEP 零件保真度**：接受官方图纸 + 实测包络约束的高精参数化重建（诚实标注 `parametric_reconstruction`）。
+- **OpenFOAM 耗时与并行策略**：`a700` 单次真实求解无短耗时上限、精度为主，后续做 MPI 并行优化，单任务资源上限为占满 1 颗完整 CPU Socket。
+- **公网写鉴权**：统一接入 `auth.shouss.top`（Sentri ForwardAuth + `sat_...` Scoped Access Token via `GET /auth/session`）。
+
+### 13.2 仅剩 2 项启动前微调确认
+
+1. **最小收敛阈值 `eps` 具体默认档位**：建议默认 `eps_p = 1e-4`、`eps_u = 1e-4`、`eps_t (h/T) = 1e-5`、最近 50 步 `|ΔT| < 0.05 °C`、保护步数上限 `max_steps = 4000`；当跑满 `4000` 步仍未达 `eps` 时，建议默认标为 `status = "failed"`（但保留完整 case 与诊断场供排查），确认是否采纳？
+2. **多 Agent 协作方式与启动授权**：确认是否先将本合同合入 `main`，并在 Gate 1（单人快速止血）与 Gate 2–4（是否启用 `/swarm` 分工并行）间拍板后立即开干？
