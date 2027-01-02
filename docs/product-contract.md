@@ -417,7 +417,7 @@ glTF 标准为 Y-up，而 RigStudio 机箱坐标系为 Z-up。每个资产在箱
 | 公网入口 | `https://rigstudio.shouss.top`（HTTPS TLS，反向代理前端静态构建产物与 `/api/*`） |
 | API 进程 | systemd 服务 `thermoitx-api`（`active`），运行于 `.venv312`（CPython `3.12.13` + `usd-brep 2.0.0`） |
 | 关键环境变量 | `THERMOITX_COLLISION_KERNEL=smlib`、`THERMOITX_DEMO_MODE=0`、`THERMOITX_MESH_MODE=snappy`、`THERMOITX_OPENFOAM_IMAGE=openeuler/openfoam:2412-oe2403sp1`、`THERMOITX_DATA_DIR=<local-disk-path>`、`RIGSTUDIO_AUTH_MODE=sentri`、`RIGSTUDIO_SENTRI_ENDPOINTS=<primary,standby>`、`RIGSTUDIO_OPENFOAM_MEMORY=38g`、`RIGSTUDIO_OPENFOAM_CPUSET=0-95` |
-| 求解执行层 | OpenFOAM v2412 Docker 容器（隔离权限 `--user uid:gid`、`--memory 38g --memory-swap 38g` 硬内存限制、单 NUMA `--cpuset-cpus` 绑定单 Socket 最多 96 物理核、单任务排队防 OOM、算例写入本地盘 `/dev/sda1` 避开 97% 满的 NFS `/home`） |
+| 求解执行层 | OpenFOAM v2412 Docker 容器（隔离权限 `--user uid:gid`、`--memory 38g --memory-swap 38g` 硬内存限制、单 NUMA `--cpuset-cpus` 绑定单 Socket 最多 96 物理核、单任务排队防 OOM、算例写入本地盘 `/dev/sda1` 避开 97% 满的 NFS `/home`）；**大内存备选主机**：若 Gate 3–5 高精网格压测出现明显内存瓶颈（mem-bound / 逼近 38 GiB 上限），求解部署无缝迁移至 **`m701`（500 GiB RAM + Intel Xeon Gold 5418Y）** |
 | 任务持久化与恢复 | 任务记录与原始请求持久化于 `THERMOITX_DATA_DIR/tasks/*.json`（及可选 Redis/Celery）；API 启动自动触发 `recover_incomplete_tasks` 恢复未完成任务 |
 | 设计状态持久化 | `THERMOITX_DATA_DIR/agent-current.json` 原子写入，服务重启不丢失最新布局与 `revision` |
 
@@ -468,7 +468,7 @@ glTF 标准为 Y-up，而 RigStudio 机箱坐标系为 Z-up。每个资产在箱
 
 1. **品牌统一**：对外 UI、API 与文档统一更名为 **RigStudio**（运维层保留 `thermoitx-api` / `THERMOITX_*` 兼容别名）。
 2. **无原厂 STEP 零件保真度**：采用官方图纸 + 实测包络约束的高精参数化重建，诚实标注 `parametric_reconstruction`。
-3. **`a700` 算力与硬内存上限**：实测硬件 `2 × AMD EPYC 9654`（96 核/Socket）+ `62 GiB RAM`（0 Swap）；单次真实求解无短超时、精度为主；容器层硬约束 `--memory 38g --memory-swap 38g` 与单并发求解防 OOM；后续并行上限绑定单 Socket（`16/32/64/96` 阶梯，绑单 NUMA 物理核），算例目录迁本地盘避开 97% 满的 NFS `/home`。
+3. **`a700` 算力、硬内存上限与 `m701` 备选迁移**：`a700` 实测硬件 `2 × AMD EPYC 9654`（96 核/Socket）+ `62 GiB RAM`（0 Swap）；单次真实求解无短超时、精度为主；容器层硬约束 `--memory 38g --memory-swap 38g` 与单并发求解防 OOM；后续并行上限绑定单 Socket（`16/32/64/96` 阶梯，绑单 NUMA 物理核），算例目录迁本地盘避开 97% 满的 NFS `/home`。若后续高精网格出现严重 mem-bound，切换部署至 **`m701`（500 GiB RAM + Xeon Gold 5418Y）**。
 4. **最小收敛阈值 `eps`**：默认 `standard` 档（`p/U ≤ 1e-4`、`h/T ≤ 1e-5`、100 步 `|ΔT| < 0.05 °C`、`max_steps = 5000`），另设 `high` 标定档（`h/T ≤ 1e-6`、`max_steps = 10000`）；未达 `eps` 或发散标 `failed` 并完整保留诊断场。
 5. **公网写鉴权**：统一接入 `auth.shouss.top`（Sentri ForwardAuth + `sat_...` Scoped Access Token via `GET /auth/session`，Fail-Closed）。
 6. **执行编排**：单兵先行快速收口 **Gate 1**，底座契约锁死后在 **Gate 2–4** 按专业线评估启用 `/swarm` 并行推进。
