@@ -399,7 +399,8 @@ class SimulationRunner:
             assert process.stdout is not None
             for line in process.stdout:
                 lines.append(line)
-                if "Floating point exception" in line or (step > 0 and "FOAM FATAL" in line):
+                is_fpe_banner = "trapFpe" in line or "trapping enabled" in line
+                if ("Floating point exception" in line and not is_fpe_banner) or (step > 0 and "FOAM FATAL" in line):
                     diverged = True
                 time_match = re.search(r"^Time = (\d+)", line.strip())
                 if time_match:
