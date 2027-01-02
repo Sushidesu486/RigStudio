@@ -42,7 +42,7 @@ function Scene({ config, result, mode, clip }: Props) {
     {useImportedAssets && <Suspense fallback={null}>
       {/* glTF is Y-up. Rotate the exported S300 Pro into the shared
           x=length, y=depth, z=height case frame, matching every fitted part. */}
-      <GltfAsset url="/models/s300-pro.glb" position={[0, 0, 0]} rotation={[Math.PI / 2, 0, 0]} plane={plane} />
+      <GltfAsset url="/models/s300-pro.glb" position={[0, 0, 0]} fitSize={[l, w, h]} rotation={[Math.PI / 2, 0, 0]} plane={plane} />
     </Suspense>}
     {/* The shared envelope stays visible while the perforated chassis asset is
         inspected. It makes the exact CAD coordinate frame obvious through the
@@ -52,7 +52,8 @@ function Scene({ config, result, mode, clip }: Props) {
       <meshBasicMaterial color="#63c9f5" wireframe transparent opacity={0.12} />
     </mesh>
     {useImportedAssets && <Suspense fallback={null}>
-      <GltfAsset url="/models/motherboard.glb" position={[0.217, 0.009, 0.103]} fitSize={[0.170, 0.002, 0.170]} rotation={[Math.PI / 2, 0, 0]} plane={plane} />
+      {/* The board asset is already authored in the shared X/Z board plane. */}
+      <GltfAsset url="/models/motherboard.glb" position={[0.217, 0.009, 0.103]} fitSize={[0.170, 0.002, 0.170]} rotation={[0, 0, 0]} plane={plane} />
     </Suspense>}
     {!useImportedAssets && <CpuCooler origin={origin(cpu)} plane={plane} watts={config.thermal.cpu_watts} />}
     {useImportedAssets && <Suspense fallback={null}>
@@ -60,13 +61,16 @@ function Scene({ config, result, mode, clip }: Props) {
     </Suspense>}
     {!useImportedAssets && <GpuModel origin={origin(gpu)} size={gpuSize} plane={plane} label={config.hardware.gpu_name} />}
     {useImportedAssets && <Suspense fallback={null}>
-      <GltfAsset url="/models/gpu.glb" position={centerOf(gpu, [gpuSize[0], gpuSize[2], gpuSize[1]])} fitSize={[gpuSize[0], gpuSize[2], gpuSize[1]]} rotation={[Math.PI / 2, 0, 0]} plane={plane} />
+      {/* The Palit bracket is at the asset's local X=0 end. Flip it so the
+          bracket exits through the S300 Pro rear expansion slots at X=max. */}
+      <GltfAsset url="/models/gpu.glb" position={centerOf(gpu, [gpuSize[0], gpuSize[2], gpuSize[1]])} fitSize={[gpuSize[0], gpuSize[2], gpuSize[1]]} rotation={[0, 0, Math.PI]} plane={plane} />
     </Suspense>}
     {!useImportedAssets && <PsuModel origin={origin(psu)} size={psuSize} plane={plane} label={config.hardware.psu_name} />}
     {useImportedAssets && <Suspense fallback={null}>
       <GltfAsset url="/models/psu.glb" position={centerOf(psu, [psuSize[0], psuSize[2], psuSize[1]])} fitSize={[psuSize[0], psuSize[2], psuSize[1]]} rotation={[Math.PI / 2, 0, 0]} plane={plane} />
     </Suspense>}
     <Suspense fallback={null}><PanelFans length={l} width={w} height={h} plane={plane} /></Suspense>
+    <RearInterface config={config} length={l} plane={plane} />
     {mode === 'cfd' && result?.streamlines.lines.map((line, index) => <Line key={index} points={line.map(([x, y, z]) => [x, y, z] as Vec3)} color={temperatureColor(line[line.length - 1]?.[3] ?? 30, result.streamlines.temperature_range_c)} lineWidth={0.7} transparent opacity={0.7} />)}
     {mode === 'cfd' && result?.streamlines.isosurfaces.map((surface, index) => <Line key={`iso-${index}`} points={surface.vertices.map(([x, y, z]) => [x, y, z] as Vec3)} color={temperatureColor(surface.level_c, result.streamlines.temperature_range_c)} lineWidth={1.2} transparent opacity={0.45} />)}
     {mode === 'layout' && <Text position={[origin(cpu)[0] + .0375, origin(cpu)[1] + .0375, origin(cpu)[2] + .061]} fontSize={.012} color="#b9e9ff">CPU {config.thermal.cpu_watts}W</Text>}
@@ -102,7 +106,7 @@ function GltfAsset({ url, position, plane, scale = 1, fitSize, rotation = [0, 0,
       // z and local z maps to world y. Scale in local axes so the final world
       // envelope exactly matches the CFD manifest.
       const local = new THREE.Box3().setFromObject(clone).getSize(new THREE.Vector3())
-      const quarterTurnX = Math.abs(Math.abs(rotation[0]) - Math.PI / 2) < 1e-4 && Math.abs(rotation[1]) < 1e-4 && Math.abs(rotation[2]) < 1e-4
+      const quarterTurnX = Math.abs(Math.abs(rotation[0]) - Math.PI / 2) < 1e-4 && Math.abs(rotation[1]) < 1e-4 && (Math.abs(rotation[2]) < 1e-4 || Math.abs(Math.abs(rotation[2]) - Math.PI) < 1e-4)
       const targetScale = quarterTurnX
         ? new THREE.Vector3(fitSize[0] / Math.max(local.x, 1e-6), fitSize[2] / Math.max(local.y, 1e-6), fitSize[1] / Math.max(local.z, 1e-6))
         : new THREE.Vector3(fitSize[0] / Math.max(local.x, 1e-6), fitSize[1] / Math.max(local.y, 1e-6), fitSize[2] / Math.max(local.z, 1e-6))
@@ -215,8 +219,35 @@ function PanelFans({ length, width, height, plane }: { length: number; width: nu
     const size = index < 2 ? topFanSize : bottomFanSize
     const url = index < 2 ? '/models/noctua-nf-a12x15.glb' : '/models/noctua-nf-a9x14.glb'
     const targetThickness = index < 2 ? .015 : .014
-    return <GltfAsset key={index} url={url} position={position} fitSize={[size, size, targetThickness]} plane={plane} />
+    return <GltfAsset key={index} url={url} position={position} fitSize={[size, size, targetThickness]} rotation={[Math.PI / 2, 0, 0]} plane={plane} />
   })}</>
+}
+
+function RearInterface({ config, length, plane }: { config: SimulationRequest; length: number; plane: THREE.Plane }) {
+  const gpu = config.hardware.gpu_position_mm
+  const psu = config.hardware.psu_position_mm
+  const rear = length + 0.0018
+  const dark = { color: '#070d13', metalness: 0.72, roughness: 0.28, clippingPlanes: [plane] }
+  const metal = { color: '#8798a6', metalness: 0.82, roughness: 0.24, clippingPlanes: [plane] }
+  const gpuDepth = config.hardware.gpu_height_mm / 1000
+  const gpuHeight = config.hardware.gpu_width_mm / 1000
+  const gpuY = (gpu.y / 1000) + gpuDepth / 2
+  const gpuZ = (gpu.z / 1000) + gpuHeight / 2
+  const psuDepth = config.hardware.psu_width_mm / 1000
+  const psuHeight = config.hardware.psu_height_mm / 1000
+  const psuY = (psu.y / 1000) + psuDepth / 2
+  const psuZ = (psu.z / 1000) + psuHeight / 2
+  return <group>
+    {/* Motherboard rear I/O shield and its five stacked connector openings. */}
+    <mesh position={[rear, 0.009, 0.103]}><boxGeometry args={[0.003, 0.004, 0.17]} /><meshStandardMaterial {...dark} /></mesh>
+    {[0.043, 0.071, 0.099, 0.127, 0.155].map((z, index) => <mesh key={`mb-io-${index}`} position={[rear + 0.001, 0.009, z]}><boxGeometry args={[0.002, 0.006, 0.015]} /><meshStandardMaterial {...metal} /></mesh>)}
+    {/* Two-slot GPU I/O bracket. Its rear edge is co-planar with the case
+        panel, so the card can actually seat against the expansion slots. */}
+    <mesh position={[rear, gpuY, gpuZ]}><boxGeometry args={[0.003, gpuDepth * 0.96, gpuHeight * 0.96]} /><meshStandardMaterial {...dark} /></mesh>
+    {[0.32, 0.52, 0.72].map((fraction, index) => <mesh key={`gpu-slot-${index}`} position={[rear + 0.002, gpuY, (gpu.z / 1000) + gpuHeight * fraction]}><boxGeometry args={[0.002, gpuDepth * 0.68, 0.006]} /><meshStandardMaterial {...metal} /></mesh>)}
+    {/* The SFX-L IEC inlet sits in the forward PSU bay, beside the slots. */}
+    <mesh position={[rear, psuY, psuZ]}><boxGeometry args={[0.003, Math.min(psuDepth * 0.55, 0.036), Math.min(psuHeight * 0.42, 0.026)]} /><meshStandardMaterial {...dark} /></mesh>
+  </group>
 }
 
 function FanAssembly({ position, radius, color, plane, blades, vertical = false }: { position: Vec3; radius: number; color: string; plane: THREE.Plane; blades: number; vertical?: boolean }) {
