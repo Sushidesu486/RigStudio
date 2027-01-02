@@ -83,6 +83,7 @@ def load_current() -> AgentDesign:
 
 def build_snapshot(design: AgentDesign, source: Literal["current", "preview"], render_path: str) -> AgentSnapshot:
     request = design.request
+    hardware = request.hardware
     manifest = GeometryBuilder(request).manifest()
     parts = manifest.as_dict()
     by_name = {part.name: part for part in manifest.parts}
@@ -116,8 +117,8 @@ def build_snapshot(design: AgentDesign, source: Literal["current", "preview"], r
                 "front_io": {"x_mm": 0, "ports": ["power", "USB-C", "USB-A"]},
                 "rear_panel": {"x_mm": l, "side": "rear"},
                 "motherboard_io": {"x_mm": l, "y_mm": 9, "z_span_mm": [18, 188], "direction": "toward rear panel"},
-                "gpu_bracket": {"x_mm": l, "y_mm": [h.gpu_position_mm.y, h.gpu_position_mm.y + h.gpu_height_mm], "z_mm": [h.gpu_position_mm.z, h.gpu_position_mm.z + h.gpu_width_mm], "slots": 2},
-                "psu_iec_inlet": {"x_mm": l, "y_mm": [h.psu_position_mm.y, h.psu_position_mm.y + h.psu_width_mm], "z_mm": [h.psu_position_mm.z, h.psu_position_mm.z + h.psu_height_mm]},
+                "gpu_bracket": {"x_mm": l, "y_mm": [hardware.gpu_position_mm.y, hardware.gpu_position_mm.y + hardware.gpu_height_mm], "z_mm": [hardware.gpu_position_mm.z, hardware.gpu_position_mm.z + hardware.gpu_width_mm], "slots": 2},
+                "psu_iec_inlet": {"x_mm": l, "y_mm": [hardware.psu_position_mm.y, hardware.psu_position_mm.y + hardware.psu_width_mm], "z_mm": [hardware.psu_position_mm.z, hardware.psu_position_mm.z + hardware.psu_height_mm]},
             },
         },
         view={"mode": design.view.mode, "clip": design.view.clip, "camera": _camera_manifest(request, design.view)},
