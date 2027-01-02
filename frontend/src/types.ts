@@ -19,3 +19,6 @@ export interface StreamlinePayload { lines: number[][][]; temperature_range_c: n
 export interface Result { summary: Summary; streamlines: StreamlinePayload }
 export interface TaskStatus { task_id: string; status: 'queued'|'running'|'succeeded'|'failed'; progress: number; message: string; residuals: ResidualPoint[]; result?: Result; error?: string }
 export interface Snapshot { result: Result; config: SimulationRequest; created_at: string }
+export interface AssemblyIssue { kind: 'containment'|'intersection'; part?: string; parts?: string[]; axis?: string; volume_mm3?: number; depth_mm?: number[]; message: string }
+export interface AssemblyReport { valid: boolean; kernel: string; requested_kernel: string; tolerance_mm: number; clearance_requirement_mm: number; checked_parts: string[]; issues: AssemblyIssue[] }
+export interface AgentSnapshot { assembly: AssemblyReport }

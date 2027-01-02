@@ -40,8 +40,15 @@ function Scene({ config, result, mode, clip }: Props) {
   return <group position={[-l / 2, -w / 2, -h / 2]}>
     {!useImportedAssets && <ChassisModel length={l} width={w} height={h} plane={plane} />}
     {useImportedAssets && <Suspense fallback={null}>
-      <GltfAsset url="/models/s300-pro.glb" position={[0, 0, 0]} rotation={[Math.PI / 2, 0, 0]} plane={plane} />
+      <GltfAsset url="/models/s300-pro.glb" position={[0, 0, 0]} plane={plane} />
     </Suspense>}
+    {/* The shared envelope stays visible while the perforated chassis asset is
+        inspected. It makes the exact CAD coordinate frame obvious through the
+        open mesh and gives the assembly checker the same visual reference. */}
+    <mesh position={[l / 2, w / 2, h / 2]}>
+      <boxGeometry args={[l, w, h]} />
+      <meshBasicMaterial color="#63c9f5" wireframe transparent opacity={0.12} />
+    </mesh>
     {useImportedAssets && <Suspense fallback={null}>
       <GltfAsset url="/models/motherboard.glb" position={[0.217, 0.009, 0.103]} fitSize={[0.170, 0.002, 0.170]} rotation={[Math.PI / 2, 0, 0]} plane={plane} />
     </Suspense>}

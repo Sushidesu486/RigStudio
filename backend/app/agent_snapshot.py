@@ -20,6 +20,7 @@ import uuid
 from pydantic import BaseModel, ConfigDict, Field
 
 from cfd_engine.geometry_builder import BoxPart, GeometryBuilder
+from cfd_engine.assembly_validation import validate_manifest
 from cfd_engine.schemas import SimulationRequest
 
 
@@ -49,6 +50,7 @@ class AgentSnapshot(BaseModel):
     coordinate_system: dict
     scheme: dict
     geometry: list[dict]
+    assembly: dict
     assets: list[dict]
     constraints: dict
     view: dict
@@ -100,6 +102,7 @@ def build_snapshot(design: AgentDesign, source: Literal["current", "preview"], r
         },
         scheme=request.model_dump(mode="json"),
         geometry=parts,
+        assembly=validate_manifest(manifest),
         assets=_asset_manifest(by_name),
         constraints={
             "case_model": "Shiny Snake S300 Pro",
@@ -171,15 +174,18 @@ def render_svg(design: AgentDesign) -> str:
     clip_x = l * design.view.clip
     clip_a = project((clip_x, 0, 0))
     clip_b = project((clip_x, w, h))
-    geometry_json = html.escape(json.dumps([part.__dict__ for part in parts], separators=(",", ":")))
+    assembly = validate_manifest(GeometryBuilder(request).manifest())
+    geometry_json = html.escape(json.dumps({"geometry": [part.__dict__ for part in parts], "assembly": assembly}, separators=(",", ":")))
     title = html.escape(f"RigStudio {request.chassis.preset} · {design.view.mode.upper()}")
+    assembly_label = "ASSEMBLY OK" if assembly["valid"] else f"ASSEMBLY BLOCKED · {len(assembly['issues'])} ISSUE(S)"
+    assembly_color = "#72e6a4" if assembly["valid"] else "#ff927b"
     legend = "".join(f'<span><i style="background:{color[0] if color[0] != "none" else color[1]}"></i>{html.escape(name.replace("_", " "))}</span>' for name, color in (("cpu_heatsink", colors["cpu_heatsink"]), ("gpu_heatsink", colors["gpu_heatsink"]), ("psu_unit", colors["psu_unit"]), ("motherboard_tray", colors["motherboard_tray"])))
     return f'''<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}">
 <title>{title}</title><metadata>{geometry_json}</metadata>
 <style>text{{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}}.eyebrow{{fill:#7f9ab0;font-size:13px;letter-spacing:2px}}.title{{fill:#e7f5ff;font-size:22px;font-weight:700}}.label{{fill:#d2e8f3;font-size:11px;text-anchor:middle;paint-order:stroke;stroke:#09131d;stroke-width:3px;stroke-linejoin:round}}.meta{{fill:#92a8b8;font-size:12px}}.legend{{fill:#8ca4b7;font-size:11px}}.legend i{{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:4px}}</style>
 <rect width="1200" height="760" fill="#09111a"/><rect x="25" y="25" width="1150" height="710" rx="14" fill="#0d1a26" stroke="#22384a"/>
 <text x="60" y="64" class="eyebrow">RIGSTUDIO / AGENT SCENE SNAPSHOT</text><text x="60" y="96" class="title">{title}</text>
-<text x="60" y="124" class="meta">Envelope {l:.0f} × {w:.0f} × {h:.0f} mm · origin case lower-front-left · clip X {design.view.clip:.2f}</text>
+<text x="60" y="124" class="meta">Envelope {l:.0f} × {w:.0f} × {h:.0f} mm · origin case lower-front-left · clip X {design.view.clip:.2f}</text><text x="850" y="96" fill="{assembly_color}" class="meta">{assembly_label} · {html.escape(assembly['kernel'])}</text>
 <g>{''.join(item[1] for item in polygons)}</g>
 <line x1="{clip_a[0]:.1f}" y1="{clip_a[1]:.1f}" x2="{clip_b[0]:.1f}" y2="{clip_b[1]:.1f}" stroke="#ffcf70" stroke-width="2" stroke-dasharray="7 6" opacity="{0.0 if design.view.clip <= 0 else 0.85}"/>
 <g class="legend" transform="translate(60 700)">{legend}</g><text x="850" y="700" class="meta">az {design.view.azimuth_deg:.0f}° · el {design.view.elevation_deg:.0f}° · zoom {design.view.zoom:.2f}</text>

@@ -53,7 +53,9 @@ class HardwareConfig(BaseModel):
     # physical footprints are (length, thickness, height).
     cpu_position_mm: Vec3 = Field(default_factory=lambda: Vec3(x=155, y=10, z=78))
     gpu_position_mm: Vec3 = Field(default_factory=lambda: Vec3(x=3, y=70, z=35))
-    psu_position_mm: Vec3 = Field(default_factory=lambda: Vec3(x=8, y=35, z=98))
+    # The SFX-L unit sits in the forward bay.  Keeping it below the GPU lane
+    # leaves a real two-millimetre board-side gap and prevents a solid overlap.
+    psu_position_mm: Vec3 = Field(default_factory=lambda: Vec3(x=5, y=2, z=85))
     cpu_fan_rpm: int = Field(default=1800, ge=800, le=3000)
     top_fans: list[FanConfig] = Field(default_factory=lambda: [FanConfig(), FanConfig()])
     bottom_fans: list[FanConfig] = Field(default_factory=lambda: [FanConfig(rpm=1200, direction="intake")])

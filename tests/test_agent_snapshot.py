@@ -19,6 +19,8 @@ def test_agent_capabilities_and_current_render(tmp_path, monkeypatch):
     payload = context.json()
     assert payload["coordinate_system"]["units"] == "mm"
     assert payload["scheme"]["chassis"]["length_mm"] == 310
+    assert payload["assembly"]["valid"] is True
+    assert payload["assembly"]["kernel"] in {"analytic-aabb", "nvidia-smlib"}
     assert {"s300-pro", "motherboard", "cpu", "gpu", "psu", "noctua-nf-a12x15", "noctua-nf-a9x14"}.issubset({asset["name"] for asset in payload["assets"]})
     assert payload["render"]["url"] == "/api/agent/current/render.svg"
 
@@ -43,3 +45,16 @@ def test_agent_preview_uses_submitted_coordinates(tmp_path, monkeypatch):
     render = client.post("/api/agent/render.svg", json=request)
     assert render.status_code == 200
     assert "gpu heatsink" in render.text
+
+
+def test_agent_assembly_endpoint_reports_invalid_overlap(tmp_path, monkeypatch):
+    monkeypatch.setattr(agent_snapshot, "_DATA_DIR", tmp_path)
+    monkeypatch.setattr(agent_snapshot, "_CURRENT_PATH", tmp_path / "agent-current.json")
+    client = TestClient(app)
+    design = agent_snapshot.AgentDesign().model_dump(mode="json")
+    design["request"]["hardware"]["psu_position_mm"] = {"x": 8, "y": 35, "z": 98}
+    response = client.post("/api/agent/assembly", json=design)
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["valid"] is False
+    assert any(issue["kind"] == "intersection" for issue in payload["issues"])

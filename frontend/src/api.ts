@@ -1,4 +1,4 @@
-import type { Result, SimulationRequest, TaskStatus } from './types'
+import type { AgentSnapshot, Result, SimulationRequest, TaskStatus } from './types'
 
 const base = import.meta.env.VITE_API_BASE_URL ?? ''
 
@@ -21,11 +21,12 @@ export async function getResult(taskId: string): Promise<Result> {
   return await response.json() as Result
 }
 
-export async function syncCurrentDesign(request: SimulationRequest, mode: 'layout' | 'cfd', clip: number): Promise<void> {
+export async function syncCurrentDesign(request: SimulationRequest, mode: 'layout' | 'cfd', clip: number): Promise<AgentSnapshot> {
   const response = await fetch(`${base}/api/agent/current`, {
     method: 'PUT',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ request, view: { mode, clip } }),
   })
   if (!response.ok) throw new Error(await response.text())
+  return await response.json() as AgentSnapshot
 }

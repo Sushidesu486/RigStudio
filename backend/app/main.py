@@ -16,6 +16,7 @@ from cfd_engine.schemas import SimulationRequest, SimulationResult, TaskAccepted
 from .task_store import store
 from .tasks import execute_simulation, run_simulation
 from .agent_snapshot import AgentDesign, build_snapshot, load_current, render_svg, save_current
+from cfd_engine.assembly_validation import validate_manifest
 
 app = FastAPI(title="ThermoITX API", version="0.1.0")
 app.add_middleware(
@@ -77,6 +78,8 @@ def agent_capabilities() -> dict:
             "current_render": {"method": "GET", "path": "/api/agent/current/render.svg", "media_type": "image/svg+xml"},
             "preview_context": {"method": "POST", "path": "/api/agent/preview"},
             "preview_render": {"method": "POST", "path": "/api/agent/render.svg", "media_type": "image/svg+xml"},
+            "assembly_check": {"method": "POST", "path": "/api/agent/assembly", "media_type": "application/json"},
+            "current_assembly": {"method": "GET", "path": "/api/agent/current/assembly", "media_type": "application/json"},
         },
         "units": {"design_length": "mm", "field_length": "m", "temperature": "C", "power": "W", "speed": "m/s", "angle": "deg"},
     }
@@ -108,8 +111,22 @@ def agent_render(design: AgentDesign) -> Response:
     return Response(content=render_svg(design), media_type="image/svg+xml", headers={"cache-control": "no-store"})
 
 
+@app.post("/api/agent/assembly")
+def agent_assembly(design: AgentDesign) -> dict:
+    """Run the collision kernel without opening a browser or starting CFD."""
+    return validate_manifest(GeometryBuilder(design.request).manifest())
+
+
+@app.get("/api/agent/current/assembly")
+def agent_current_assembly() -> dict:
+    return validate_manifest(GeometryBuilder(load_current().request).manifest())
+
+
 @app.post("/api/simulations", response_model=TaskAccepted, status_code=202)
 def create_simulation(request: SimulationRequest, background_tasks: BackgroundTasks) -> TaskAccepted:
+    assembly = validate_manifest(GeometryBuilder(request).manifest())
+    if not assembly["valid"]:
+        raise HTTPException(status_code=422, detail={"message": "Assembly has collisions or insufficient clearance", "assembly": assembly})
     task_id = str(uuid.uuid4())
     request_data = _request_dict(request)
     store.put(task_id, {"task_id": task_id, "status": "queued", "progress": 0, "message": "Queued", "residuals": [], "request": request_data})
