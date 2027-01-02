@@ -207,8 +207,8 @@ def _asset_manifest(parts: dict[str, BoxPart]) -> list[dict]:
         ("cpu", "cpu_heatsink", "Thermalright AXP90-X53 / 92 mm cooler", "/models/cpu.glb", "parametric_reconstruction", [0.7071068, 0, 0, 0.7071068]),
         ("gpu", "gpu_heatsink", "Palit GeForce RTX 4060 Ti Dual OC 8GB", "/models/gpu.glb", "manufacturer_external_3d", [0, 0, 1, 0]),
         ("psu", "psu_unit", "SFX-L PSU", "/models/psu.glb", "parametric_reconstruction", [0.7071068, 0, 0, 0.7071068]),
-        ("noctua-nf-a12x15", "top_fan_1", "Noctua NF-A12x15 PWM top fan", "/models/noctua-nf-a12x15.glb", "manufacturer_cad", [0.7071068, 0, 0, 0.7071068]),
-        ("noctua-nf-a9x14", "bottom_fan_1", "Noctua NF-A9x14 PWM bottom fan", "/models/noctua-nf-a9x14.glb", "manufacturer_cad", [0.7071068, 0, 0, 0.7071068]),
+        ("noctua-nf-a12x15", "top_fan_1", "Noctua NF-A12x15 PWM top fan", "/models/noctua-nf-a12x15.glb", "manufacturer_cad", [0, 0, 0, 1]),
+        ("noctua-nf-a9x14", "bottom_fan_1", "Noctua NF-A9x14 PWM bottom fan", "/models/noctua-nf-a9x14.glb", "manufacturer_cad", [0, 0, 0, 1]),
     )
     provenance = {
         "s300-pro": {"source_model": "Shiny Snake S300 Pro", "source_url": "https://www.shinysnake.com/", "dimensions_mm": [310, 134, 205]},
