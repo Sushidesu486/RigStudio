@@ -3,6 +3,19 @@
 The public agent seam is under `/api/agent`. It lets an agent inspect the
 active browser design without opening Computer Use.
 
+## Built-in command bridge
+
+The repository includes a dependency-free command wrapper for shell-based
+agents.
+
+```bash
+python3 tools/rigstudio_agent.py inspect
+python3 tools/rigstudio_agent.py current --pretty
+python3 tools/rigstudio_agent.py render --output scene.svg
+```
+
+Set `RIGSTUDIO_URL` to point the same commands at a staging server.
+
 ## Read the current design
 
 ```bash
