@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+import sys
+sys.path.append("/home/shouss/.local/lib/python3.13/site-packages")
 import bpy
 
 OUT_DIR = Path(os.environ.get("RIGSTUDIO_ASSET_OUT", "/home/shouss/workspaces/tripletail/frontend/public/models"))
