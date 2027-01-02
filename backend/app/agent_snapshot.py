@@ -112,6 +112,13 @@ def build_snapshot(design: AgentDesign, source: Literal["current", "preview"], r
             "power_supply": ["SFX", "SFX-L"],
             "fan_mounts": {"top": "2 × Noctua NF-A12x15 PWM", "bottom": "1 × Noctua NF-A9x14 PWM (92 × 92 × 14 mm)"},
             "layout": "A4 sandwich, motherboard and GPU on opposite sides of a PCIe riser",
+            "interfaces": {
+                "front_io": {"x_mm": 0, "ports": ["power", "USB-C", "USB-A"]},
+                "rear_panel": {"x_mm": l, "side": "rear"},
+                "motherboard_io": {"x_mm": l, "y_mm": 9, "z_span_mm": [18, 188], "direction": "toward rear panel"},
+                "gpu_bracket": {"x_mm": l, "y_mm": [h.gpu_position_mm.y, h.gpu_position_mm.y + h.gpu_height_mm], "z_mm": [h.gpu_position_mm.z, h.gpu_position_mm.z + h.gpu_width_mm], "slots": 2},
+                "psu_iec_inlet": {"x_mm": l, "y_mm": [h.psu_position_mm.y, h.psu_position_mm.y + h.psu_width_mm], "z_mm": [h.psu_position_mm.z, h.psu_position_mm.z + h.psu_height_mm]},
+            },
         },
         view={"mode": design.view.mode, "clip": design.view.clip, "camera": _camera_manifest(request, design.view)},
         render={
@@ -194,13 +201,13 @@ def render_svg(design: AgentDesign) -> str:
 
 def _asset_manifest(parts: dict[str, BoxPart]) -> list[dict]:
     mapping = (
-        ("s300-pro", "chassis_shell", "Shiny Snake S300 Pro chassis", "/models/s300-pro.glb", "parametric_reconstruction"),
-        ("motherboard", "motherboard_tray", "ASUS ROG STRIX B760-I GAMING WIFI Mini-ITX", "/models/motherboard.glb", "parametric_reconstruction"),
-        ("cpu", "cpu_heatsink", "Thermalright AXP90-X53 / 92 mm cooler", "/models/cpu.glb", "parametric_reconstruction"),
-        ("gpu", "gpu_heatsink", "Palit GeForce RTX 4060 Ti Dual OC 8GB", "/models/gpu.glb", "manufacturer_external_3d"),
-        ("psu", "psu_unit", "SFX-L PSU", "/models/psu.glb", "parametric_reconstruction"),
-        ("noctua-nf-a12x15", "top_fan_1", "Noctua NF-A12x15 PWM top fan", "/models/noctua-nf-a12x15.glb", "manufacturer_cad"),
-        ("noctua-nf-a9x14", "bottom_fan_1", "Noctua NF-A9x14 PWM bottom fan", "/models/noctua-nf-a9x14.glb", "manufacturer_cad"),
+        ("s300-pro", "chassis_shell", "Shiny Snake S300 Pro chassis", "/models/s300-pro.glb", "parametric_reconstruction", [0.7071068, 0, 0, 0.7071068]),
+        ("motherboard", "motherboard_tray", "ASUS ROG STRIX B760-I GAMING WIFI Mini-ITX", "/models/motherboard.glb", "parametric_reconstruction", [0, 0, 0, 1]),
+        ("cpu", "cpu_heatsink", "Thermalright AXP90-X53 / 92 mm cooler", "/models/cpu.glb", "parametric_reconstruction", [0.7071068, 0, 0, 0.7071068]),
+        ("gpu", "gpu_heatsink", "Palit GeForce RTX 4060 Ti Dual OC 8GB", "/models/gpu.glb", "manufacturer_external_3d", [0, 0, 1, 0]),
+        ("psu", "psu_unit", "SFX-L PSU", "/models/psu.glb", "parametric_reconstruction", [0.7071068, 0, 0, 0.7071068]),
+        ("noctua-nf-a12x15", "top_fan_1", "Noctua NF-A12x15 PWM top fan", "/models/noctua-nf-a12x15.glb", "manufacturer_cad", [0.7071068, 0, 0, 0.7071068]),
+        ("noctua-nf-a9x14", "bottom_fan_1", "Noctua NF-A9x14 PWM bottom fan", "/models/noctua-nf-a9x14.glb", "manufacturer_cad", [0.7071068, 0, 0, 0.7071068]),
     )
     provenance = {
         "s300-pro": {"source_model": "Shiny Snake S300 Pro", "source_url": "https://www.shinysnake.com/", "dimensions_mm": [310, 134, 205]},
@@ -212,10 +219,10 @@ def _asset_manifest(parts: dict[str, BoxPart]) -> list[dict]:
         "noctua-nf-a9x14": {"source_model": "Noctua NF-A9x14 PWM", "source_url": "https://www.noctua.at/en/products/nf-a9x14-pwm/downloads", "dimensions_mm": [92, 92, 14], "mounting_hole_spacing_mm": [82.5, 82.5]},
     }
     result = []
-    for name, part_name, role, url, fidelity in mapping:
+    for name, part_name, role, url, fidelity, rotation in mapping:
         part = parts.get(part_name)
         if part:
-            result.append({"name": name, "role": role, "url": url, "format": "glb", "source": "blender-parametric", "fidelity": fidelity, **provenance.get(name, {}), "unit": "m", "origin_mm": list(part.origin_mm), "size_mm": list(part.size_mm), "rotation_quat_xyzw": [0.7071068, 0, 0, 0.7071068]})
+            result.append({"name": name, "role": role, "url": url, "format": "glb", "source": "blender-parametric", "fidelity": fidelity, **provenance.get(name, {}), "unit": "m", "origin_mm": list(part.origin_mm), "size_mm": list(part.size_mm), "rotation_quat_xyzw": rotation})
     return result
 
 
