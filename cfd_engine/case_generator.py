@@ -503,6 +503,7 @@ def _control_dict(r: SimulationRequest) -> str:
     }}'''
         )
     functions_body = "\n".join(func_blocks)
+    write_interval = min(100, max(1, r.max_steps))
     return _header("controlDict") + f'''application     buoyantSimpleFoam;
 startFrom       startTime;
 startTime       0;
@@ -510,7 +511,7 @@ stopAt          endTime;
 endTime         {r.max_steps};
 deltaT          1;
 writeControl    timeStep;
-writeInterval   100;
+writeInterval   {write_interval};
 purgeWrite      0;
 writeFormat     ascii;
 writePrecision  8;
