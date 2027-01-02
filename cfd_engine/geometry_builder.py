@@ -77,7 +77,9 @@ class GeometryBuilder:
         top_fan_x0 = max(5.0, (self.l - 2 * top_fan_size - fan_gap) / 2.0)
         top_fan_x = (top_fan_x0, top_fan_x0 + top_fan_size + fan_gap)
         top_fan_y = max(2.0, (self.w - top_fan_size) / 2.0)
-        bottom_fan_size = min(90.0, self.w - 10.0, self.l - 20.0)
+        # S300 Pro's lower mount is populated with the concrete Noctua NF-A9x14
+        # PWM geometry. Its nominal square envelope is 92 mm with a 14 mm body.
+        bottom_fan_size = min(92.0, self.w - 10.0, self.l - 20.0)
         bottom_fan_x = (self.l - bottom_fan_size) / 2.0
         bottom_fan_y = (self.w - bottom_fan_size) / 2.0
         parts = [
@@ -97,7 +99,7 @@ class GeometryBuilder:
             BoxPart("psu_heat_source", (psu[0] + min(8.0, psu_size[0] / 3), psu[1] + min(8.0, psu_size[1] / 3), psu[2] + min(8.0, psu_size[2] / 3)), psu_inner, "semiImplicitSource"),
             BoxPart("top_fan_1", (top_fan_x[0], top_fan_y, self.h - 16), (top_fan_size, top_fan_size, 15), "fanMomentumSource"),
             BoxPart("top_fan_2", (top_fan_x[1], top_fan_y, self.h - 16), (top_fan_size, top_fan_size, 15), "fanMomentumSource"),
-            BoxPart("bottom_fan_1", (bottom_fan_x, bottom_fan_y, 2), (bottom_fan_size, bottom_fan_size, 15), "fanMomentumSource"),
+            BoxPart("bottom_fan_1", (bottom_fan_x, bottom_fan_y, 2), (bottom_fan_size, bottom_fan_size, 14), "fanMomentumSource"),
         ]
         return GeometryManifest(tuple(parts))
 

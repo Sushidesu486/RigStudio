@@ -40,10 +40,10 @@ class ThermalConfig(BaseModel):
 class HardwareConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
     cpu_name: str = "AXP90-X53"
-    gpu_name: str = "RTX 5070 Ti SFF"
-    gpu_length_mm: float = Field(default=304, ge=200, le=350)
-    gpu_width_mm: float = Field(default=126, ge=80, le=160)
-    gpu_height_mm: float = Field(default=50, ge=30, le=80)
+    gpu_name: str = "Palit GeForce RTX 4060 Ti Dual OC 8GB"
+    gpu_length_mm: float = Field(default=249.9, ge=200, le=350)
+    gpu_width_mm: float = Field(default=123.5, ge=80, le=160)
+    gpu_height_mm: float = Field(default=40.1, ge=30, le=80)
     psu_name: str = "SFX-L 600W"
     psu_length_mm: float = Field(default=125, ge=80, le=160)
     psu_width_mm: float = Field(default=100, ge=70, le=130)
@@ -69,7 +69,7 @@ class HardwareConfig(BaseModel):
     @classmethod
     def exactly_one_bottom_fan(cls, value: list[FanConfig]) -> list[FanConfig]:
         if len(value) != 1:
-            raise ValueError("S300 Pro has exactly one bottom 90 mm fan position")
+            raise ValueError("S300 Pro has exactly one bottom 92 mm fan position")
         return value
 
 

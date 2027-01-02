@@ -256,6 +256,7 @@ def build_cpu():
     for y in (0.018, 0.038, 0.058, 0.078):
         cyl('cpu heatpipe', (L/2, y, 0.040), 0.0015, L-0.012, copper, axis='X', vertices=24)
     cube('cpu fan frame', (L/2, W/2, H-0.003), (L, W, 0.006), dark, 0.002)
+    # Noctua NF-A9x14 / AXP90-X53 envelope uses a 92 mm low-profile fan.
     fan('cpu fan', (L/2, W/2, H-0.0015), 0.046, 0.003, dark, blue, axis='Z', blades=9)
     for x in (0.006, L-0.006):
         for y in (0.006, W-0.006):
@@ -314,7 +315,7 @@ def build_motherboard():
     # blocks so the cable routing has a physical target in the layout view.
     for x, y in ((0.024, 0.035), (0.024, 0.054), (0.024, 0.137), (0.083, 0.018), (0.104, 0.018)):
         cube('board header', (x, y, 0.006), (0.012, 0.006, 0.006), black, 0.0004)
-    text_mesh('MINI-ITX', (0.107, 0.073, 0.008), 0.007, pcb_edge, extrude=0.00015)
+    text_mesh('ROG STRIX B760-I', (0.102, 0.073, 0.008), 0.0058, pcb_edge, extrude=0.00015)
     text_mesh('LGA1700', (0.072, 0.090, 0.008), 0.0045, blue, extrude=0.0001)
     finish_and_export('motherboard.glb')
 
@@ -326,7 +327,10 @@ def build_gpu():
     finmat = make_mat('gpu heatsink', (0.40, 0.46, 0.52), metallic=0.82, roughness=0.25)
     accent = make_mat('gpu accent', (0.34, 0.10, 0.72), metallic=0.3, roughness=0.3, emission=(0.18, 0.02, 0.55), emission_strength=0.35)
     silver = make_mat('gpu bracket', (0.52, 0.57, 0.62), metallic=0.85, roughness=0.22)
-    L,W,H = 0.304, 0.126, 0.050
+    # Palit GeForce RTX 4060 Ti Dual OC 8GB, product NE6406TT19P1-1060D.
+    # The remaining PCB and fin details are constrained to the manufacturer's
+    # 249.9 x 123.5 x 40.1 mm envelope.
+    L,W,H = 0.2499, 0.1235, 0.0401
     cube('gpu main shroud', (L/2, W/2, H/2), (L-0.004, W-0.004, H-0.006), shroud, 0.003)
     cube('gpu backplate', (L/2, W/2, H-0.002), (L-0.012, W-0.012, 0.002), backplate, 0.001)
     # Heatsink fins and side rails.
@@ -343,7 +347,7 @@ def build_gpu():
     for y in (0.026, 0.050, 0.074, 0.098):
         cube('gpu io opening', (0.004, y, 0.024), (0.004, 0.014, 0.006), shroud, 0.0005)
     cube('gpu power socket', (L-0.012, W/2, H+0.004), (0.015, 0.022, 0.007), shroud, 0.001)
-    text_mesh('RTX SFF', (L*0.52, W/2, H+0.006), 0.006, accent, extrude=0.00015)
+    text_mesh('PALIT RTX 4060 Ti', (L*0.52, W/2, H+0.006), 0.0045, accent, extrude=0.00015)
     finish_and_export('gpu.glb')
 
 

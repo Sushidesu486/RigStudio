@@ -14,13 +14,13 @@
     "side_panel_open_area": 0.42,
     "cpu_duct": true
   },
-  "thermal": { "cpu_watts": 85, "gpu_watts": 250, "psu_watts": 45, "ambient_c": 25 },
+  "thermal": { "cpu_watts": 85, "gpu_watts": 160, "psu_watts": 45, "ambient_c": 25 },
   "hardware": {
     "cpu_name": "AXP90-X53",
-    "gpu_name": "RTX 5070 Ti SFF",
-    "gpu_length_mm": 304,
-    "gpu_width_mm": 126,
-    "gpu_height_mm": 50,
+    "gpu_name": "Palit GeForce RTX 4060 Ti Dual OC 8GB",
+    "gpu_length_mm": 249.9,
+    "gpu_width_mm": 123.5,
+    "gpu_height_mm": 40.1,
     "psu_name": "SFX-L 600W",
     "psu_length_mm": 125,
     "psu_width_mm": 100,

@@ -107,7 +107,7 @@ def build_snapshot(design: AgentDesign, source: Literal["current", "preview"], r
             "gpu_max_mm": {"length": 305, "thickness": 55, "height": 154},
             "cpu_cooler_max_height_mm": 60,
             "power_supply": ["SFX", "SFX-L"],
-            "fan_mounts": {"top": "2 × 120 × 15 mm", "bottom": "1 × 90 × 15 mm"},
+            "fan_mounts": {"top": "2 × Noctua NF-A12x15 PWM", "bottom": "1 × Noctua NF-A9x14 PWM (92 × 92 × 14 mm)"},
             "layout": "A4 sandwich, motherboard and GPU on opposite sides of a PCIe riser",
         },
         view={"mode": design.view.mode, "clip": design.view.clip, "camera": _camera_manifest(request, design.view)},
@@ -187,12 +187,25 @@ def render_svg(design: AgentDesign) -> str:
 
 
 def _asset_manifest(parts: dict[str, BoxPart]) -> list[dict]:
-    mapping = (("s300-pro", "chassis_shell", "chassis", "/models/s300-pro.glb"), ("motherboard", "motherboard_tray", "Mini-ITX motherboard tray", "/models/motherboard.glb"), ("cpu", "cpu_heatsink", "CPU cooler", "/models/cpu.glb"), ("gpu", "gpu_heatsink", "GPU via PCIe riser", "/models/gpu.glb"), ("psu", "psu_unit", "SFX-L PSU", "/models/psu.glb"))
+    mapping = (
+        ("s300-pro", "chassis_shell", "Shiny Snake S300 Pro chassis", "/models/s300-pro.glb", "parametric_reconstruction"),
+        ("motherboard", "motherboard_tray", "ASUS ROG STRIX B760-I GAMING WIFI Mini-ITX", "/models/motherboard.glb", "parametric_reconstruction"),
+        ("cpu", "cpu_heatsink", "Thermalright AXP90-X53 / 92 mm cooler", "/models/cpu.glb", "parametric_reconstruction"),
+        ("gpu", "gpu_heatsink", "Palit GeForce RTX 4060 Ti Dual OC 8GB", "/models/gpu.glb", "manufacturer_external_3d"),
+        ("psu", "psu_unit", "SFX-L PSU", "/models/psu.glb", "parametric_reconstruction"),
+    )
+    provenance = {
+        "s300-pro": {"source_model": "Shiny Snake S300 Pro", "source_url": "https://www.shinysnake.com/", "dimensions_mm": [310, 134, 205]},
+        "motherboard": {"source_model": "ASUS ROG STRIX B760-I GAMING WIFI", "source_url": "https://rog.asus.com/motherboards/rog-strix/rog-strix-b760-i-gaming-wifi-model/spec/", "dimensions_mm": [170, 170, 1.8], "fidelity_note": "parametric reconstruction from ASUS layout PDF"},
+        "cpu": {"source_model": "Thermalright AXP90-X53", "source_url": "https://www.thermalright.com/product/axp90-x53/", "dimensions_mm": [94.5, 95, 53], "fidelity_note": "parametric reconstruction with 92 mm fan envelope"},
+        "gpu": {"source_model": "Palit GeForce RTX 4060 Ti Dual OC 8GB", "product_code": "NE6406TT19P1-1060D", "source_url": "https://www.palit.com/palit/vgapro.php?id=4848&lang=en&pn=NE6406TT19P1-1060D&tab=sp", "dimensions_mm": [249.9, 123.5, 40.1], "fidelity_note": "Palit Maker cover/backplate CAD plus constrained PCB, heatsink and rotor reconstruction"},
+        "psu": {"source_model": "SFX-L 600W", "dimensions_mm": [125, 100, 63]},
+    }
     result = []
-    for name, part_name, role, url in mapping:
+    for name, part_name, role, url, fidelity in mapping:
         part = parts.get(part_name)
         if part:
-            result.append({"name": name, "role": role, "url": url, "format": "glb", "source": "blender-parametric", "unit": "m", "origin_mm": list(part.origin_mm), "size_mm": list(part.size_mm), "rotation_quat_xyzw": [0.7071068, 0, 0, 0.7071068]})
+            result.append({"name": name, "role": role, "url": url, "format": "glb", "source": "blender-parametric", "fidelity": fidelity, **provenance.get(name, {}), "unit": "m", "origin_mm": list(part.origin_mm), "size_mm": list(part.size_mm), "rotation_quat_xyzw": [0.7071068, 0, 0, 0.7071068]})
     return result
 
 
