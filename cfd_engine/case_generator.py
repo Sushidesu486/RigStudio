@@ -24,6 +24,7 @@ class CaseGenerator:
             case / "simulation_request.json",
             self.request.model_dump_json(indent=2),
         )
+        eps = _residual_eps(self.request.convergence_profile)
         self._write(
             case / "run_config.json",
             json.dumps(
@@ -31,6 +32,8 @@ class CaseGenerator:
                     "mesh_mode": os.getenv("THERMOITX_MESH_MODE", "block").lower(),
                     "solver": "buoyantSimpleFoam",
                     "openfoam_image": os.getenv("THERMOITX_OPENFOAM_IMAGE"),
+                    "convergence_profile": self.request.convergence_profile,
+                    "residual_eps": eps,
                 },
                 indent=2,
             ),
@@ -42,7 +45,7 @@ class CaseGenerator:
         self._write(case / "constant/fvOptions", _fv_options(self.request, manifest))
         self._write(case / "system/controlDict", _control_dict(self.request))
         self._write(case / "system/fvSchemes", _fv_schemes())
-        self._write(case / "system/fvSolution", _fv_solution())
+        self._write(case / "system/fvSolution", _fv_solution(self.request))
         self._write(case / "constant/thermophysicalProperties", _thermo())
         self._write(case / "constant/turbulenceProperties", _turbulence())
         self._write(case / "constant/g", _gravity())
@@ -236,34 +239,41 @@ wallDist { method meshWave; }
 '''
 
 
-def _fv_solution() -> str:
-    return _header("fvSolution") + '''solvers
-{
-    p_rgh { solver GAMG; tolerance 1e-7; relTol 0.01; smoother DICGaussSeidel; }
-    U { solver smoothSolver; smoother symGaussSeidel; tolerance 1e-8; relTol 0.1; }
-    h { solver smoothSolver; smoother symGaussSeidel; tolerance 1e-8; relTol 0.1; }
-    T { solver smoothSolver; smoother symGaussSeidel; tolerance 1e-8; relTol 0.1; }
-    k { solver smoothSolver; smoother symGaussSeidel; tolerance 1e-8; relTol 0.1; }
-    omega { solver smoothSolver; smoother symGaussSeidel; tolerance 1e-8; relTol 0.1; }
-    nut { solver smoothSolver; smoother symGaussSeidel; tolerance 1e-8; relTol 0.1; }
-}
+def _residual_eps(profile: str) -> dict[str, float]:
+    if profile == "high":
+        return {"p_rgh": 1e-5, "U": 1e-5, "h": 1e-6, "T": 1e-6, "k": 1e-5, "omega": 1e-5}
+    return {"p_rgh": 1e-4, "U": 1e-4, "h": 1e-5, "T": 1e-5, "k": 1e-4, "omega": 1e-4}
+
+
+def _fv_solution(request: SimulationRequest) -> str:
+    eps = _residual_eps(request.convergence_profile)
+    return _header("fvSolution") + f'''solvers
+{{
+    p_rgh {{ solver GAMG; tolerance 1e-7; relTol 0.01; smoother DICGaussSeidel; }}
+    U {{ solver smoothSolver; smoother symGaussSeidel; tolerance 1e-8; relTol 0.1; }}
+    h {{ solver smoothSolver; smoother symGaussSeidel; tolerance 1e-8; relTol 0.1; }}
+    T {{ solver smoothSolver; smoother symGaussSeidel; tolerance 1e-8; relTol 0.1; }}
+    k {{ solver smoothSolver; smoother symGaussSeidel; tolerance 1e-8; relTol 0.1; }}
+    omega {{ solver smoothSolver; smoother symGaussSeidel; tolerance 1e-8; relTol 0.1; }}
+    nut {{ solver smoothSolver; smoother symGaussSeidel; tolerance 1e-8; relTol 0.1; }}
+}}
 SIMPLE
-{
+{{
     nNonOrthogonalCorrectors 0;
     pRefCell 0;
     pRefValue 0;
     residualControl
-    {
-        p_rgh 1e-4;
-        U 1e-4;
-        h 1e-4;
-        T 1e-4;
-        k 1e-4;
-        omega 1e-4;
-    }
-}
+    {{
+        p_rgh {eps["p_rgh"]:g};
+        U {eps["U"]:g};
+        h {eps["h"]:g};
+        T {eps["T"]:g};
+        k {eps["k"]:g};
+        omega {eps["omega"]:g};
+    }}
+}}
 relaxationFactors
-{
-    equations { U 0.3; h 0.3; T 0.3; k 0.7; omega 0.7; }
-}
+{{
+    equations {{ U 0.3; h 0.3; T 0.3; k 0.7; omega 0.7; }}
+}}
 '''

@@ -9,6 +9,7 @@ element.
 from __future__ import annotations
 
 from datetime import datetime, timezone
+from hashlib import sha256
 import html
 import json
 import math
@@ -118,7 +119,7 @@ def build_snapshot(design: AgentDesign, source: Literal["current", "preview"], r
                 "rear_panel": {"x_mm": l, "side": "rear"},
                 "motherboard_io": {"x_mm": l, "y_mm": 9, "z_span_mm": [18, 188], "direction": "toward rear panel"},
                 "gpu_bracket": {"x_mm": l, "y_mm": [hardware.gpu_position_mm.y, hardware.gpu_position_mm.y + hardware.gpu_height_mm], "z_mm": [hardware.gpu_position_mm.z, hardware.gpu_position_mm.z + hardware.gpu_width_mm], "slots": 2},
-                "psu_iec_inlet": {"x_mm": l, "y_mm": [hardware.psu_position_mm.y, hardware.psu_position_mm.y + hardware.psu_width_mm], "z_mm": [hardware.psu_position_mm.z, hardware.psu_position_mm.z + hardware.psu_height_mm]},
+                "psu_iec_inlet": {"x_mm": l, "y_mm": [hardware.psu_position_mm.y, hardware.psu_position_mm.y + hardware.psu_height_mm], "z_mm": [hardware.psu_position_mm.z, hardware.psu_position_mm.z + hardware.psu_width_mm]},
             },
         },
         view={"mode": design.view.mode, "clip": design.view.clip, "camera": _camera_manifest(request, design.view)},
@@ -200,30 +201,66 @@ def render_svg(design: AgentDesign) -> str:
 </svg>'''
 
 
+_MODEL_DIR = Path(__file__).resolve().parents[2] / "frontend" / "public" / "models"
+_HASH_CACHE: dict[tuple[str, int, int], str] = {}
+
+
+def _model_sha256(url: str) -> str | None:
+    filename = Path(url).name
+    path = _MODEL_DIR / filename
+    if not path.is_file():
+        return None
+    stat = path.stat()
+    key = (str(path), stat.st_mtime_ns, stat.st_size)
+    cached = _HASH_CACHE.get(key)
+    if cached is not None:
+        return cached
+    digest = sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    value = digest.hexdigest()
+    _HASH_CACHE[key] = value
+    return value
+
+
 def _asset_manifest(parts: dict[str, BoxPart]) -> list[dict]:
     mapping = (
-        ("s300-pro", "chassis_shell", "Shiny Snake S300 Pro chassis", "/models/s300-pro.glb", "parametric_reconstruction", [0.7071068, 0, 0, 0.7071068]),
-        ("motherboard", "motherboard_tray", "ASUS ROG STRIX B760-I GAMING WIFI Mini-ITX", "/models/motherboard.glb", "parametric_reconstruction", [0, 0, 0, 1]),
-        ("cpu", "cpu_heatsink", "Thermalright AXP90-X53 / 92 mm cooler", "/models/cpu.glb", "parametric_reconstruction", [0.7071068, 0, 0, 0.7071068]),
-        ("gpu", "gpu_heatsink", "Palit GeForce RTX 4060 Ti Dual OC 8GB", "/models/gpu.glb", "manufacturer_external_3d", [0, 0, 1, 0]),
-        ("psu", "psu_unit", "SFX-L PSU", "/models/psu.glb", "parametric_reconstruction", [0.7071068, 0, 0, 0.7071068]),
-        ("noctua-nf-a12x15", "top_fan_1", "Noctua NF-A12x15 PWM top fan", "/models/noctua-nf-a12x15.glb", "manufacturer_cad", [0, 0, 0, 1]),
-        ("noctua-nf-a9x14", "bottom_fan_1", "Noctua NF-A9x14 PWM bottom fan", "/models/noctua-nf-a9x14.glb", "manufacturer_cad", [0, 0, 0, 1]),
+        ("s300-pro", "chassis_shell", "Shiny Snake S300 Pro chassis", "/models/s300-pro.glb", "blender-parametric", "parametric_reconstruction", [0.7071068, 0, 0, 0.7071068]),
+        ("motherboard", "motherboard_tray", "ASUS ROG STRIX B760-I GAMING WIFI Mini-ITX", "/models/motherboard.glb", "blender-parametric", "parametric_reconstruction", [0, 0, 0, 1]),
+        ("cpu", "cpu_heatsink", "Thermalright AXP90-X53 / 92 mm cooler", "/models/cpu.glb", "blender-parametric", "parametric_reconstruction", [0.7071068, 0, 0, 0.7071068]),
+        ("gpu", "gpu_heatsink", "Palit GeForce RTX 4060 Ti Dual OC 8GB", "/models/gpu.glb", "manufacturer-external-3d+parametric", "manufacturer_external_3d", [0, 0, 1, 0]),
+        ("psu", "psu_unit", "SFX-L PSU", "/models/psu.glb", "blender-parametric", "parametric_reconstruction", [0.7071068, 0, 0, 0.7071068]),
+        ("noctua-nf-a12x15", "top_fan_1", "Noctua NF-A12x15 PWM top fan", "/models/noctua-nf-a12x15.glb", "manufacturer-step-cad", "manufacturer_cad", [0, 0, 0, 1]),
+        ("noctua-nf-a9x14", "bottom_fan_1", "Noctua NF-A9x14 PWM bottom fan", "/models/noctua-nf-a9x14.glb", "manufacturer-step-cad", "manufacturer_cad", [0, 0, 0, 1]),
     )
     provenance = {
-        "s300-pro": {"source_model": "Shiny Snake S300 Pro", "source_url": "https://www.shinysnake.com/", "dimensions_mm": [310, 134, 205]},
+        "s300-pro": {"source_model": "Shiny Snake S300 Pro", "source_url": "https://www.shinysnake.com/", "dimensions_mm": [310, 134, 205], "fidelity_note": "parametric reconstruction constrained to official dimensions"},
         "motherboard": {"source_model": "ASUS ROG STRIX B760-I GAMING WIFI", "source_url": "https://rog.asus.com/motherboards/rog-strix/rog-strix-b760-i-gaming-wifi-model/spec/", "dimensions_mm": [170, 170, 1.8], "fidelity_note": "parametric reconstruction from ASUS layout PDF"},
         "cpu": {"source_model": "Thermalright AXP90-X53", "source_url": "https://www.thermalright.com/product/axp90-x53/", "dimensions_mm": [94.5, 95, 53], "fidelity_note": "parametric reconstruction with 92 mm fan envelope"},
         "gpu": {"source_model": "Palit GeForce RTX 4060 Ti Dual OC 8GB", "product_code": "NE6406TT19P1-1060D", "source_url": "https://www.palit.com/palit/vgapro.php?id=4848&lang=en&pn=NE6406TT19P1-1060D&tab=sp", "dimensions_mm": [249.9, 123.5, 40.1], "fidelity_note": "Palit Maker cover/backplate CAD plus constrained PCB, heatsink and rotor reconstruction"},
-        "psu": {"source_model": "SFX-L 600W", "dimensions_mm": [125, 100, 63]},
-        "noctua-nf-a12x15": {"source_model": "Noctua NF-A12x15 PWM", "source_url": "https://www.noctua.at/en/products/nf-a12x15-pwm/downloads", "dimensions_mm": [120, 120, 15], "mounting_hole_spacing_mm": [105, 105]},
-        "noctua-nf-a9x14": {"source_model": "Noctua NF-A9x14 PWM", "source_url": "https://www.noctua.at/en/products/nf-a9x14-pwm/downloads", "dimensions_mm": [92, 92, 14], "mounting_hole_spacing_mm": [82.5, 82.5]},
+        "psu": {"source_model": "SFX-L 600W", "dimensions_mm": [125, 100, 63], "fidelity_note": "parametric reconstruction to SFX-L envelope"},
+        "noctua-nf-a12x15": {"source_model": "Noctua NF-A12x15 PWM", "source_url": "https://www.noctua.at/en/products/nf-a12x15-pwm/downloads", "dimensions_mm": [120, 120, 15], "mounting_hole_spacing_mm": [105, 105], "fidelity_note": "official Noctua STEP external and mounting geometry"},
+        "noctua-nf-a9x14": {"source_model": "Noctua NF-A9x14 PWM", "source_url": "https://www.noctua.at/en/products/nf-a9x14-pwm/downloads", "dimensions_mm": [92, 92, 14], "mounting_hole_spacing_mm": [82.5, 82.5], "fidelity_note": "official Noctua STEP external and mounting geometry"},
     }
     result = []
-    for name, part_name, role, url, fidelity, rotation in mapping:
+    for name, part_name, role, url, source, fidelity, rotation in mapping:
         part = parts.get(part_name)
         if part:
-            result.append({"name": name, "role": role, "url": url, "format": "glb", "source": "blender-parametric", "fidelity": fidelity, **provenance.get(name, {}), "unit": "m", "origin_mm": list(part.origin_mm), "size_mm": list(part.size_mm), "rotation_quat_xyzw": rotation})
+            result.append({
+                "name": name,
+                "role": role,
+                "url": url,
+                "format": "glb",
+                "source": source,
+                "fidelity": fidelity,
+                "sha256": _model_sha256(url),
+                **provenance.get(name, {}),
+                "unit": "m",
+                "origin_mm": list(part.origin_mm),
+                "size_mm": list(part.size_mm),
+                "rotation_quat_xyzw": rotation,
+            })
     return result
 
 

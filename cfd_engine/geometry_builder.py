@@ -57,18 +57,17 @@ class GeometryBuilder:
     def manifest(self) -> GeometryManifest:
         c = self.request.chassis
         h = self.request.hardware
-        def fit_box(origin: tuple[float, float, float], size: tuple[float, float, float]) -> tuple[tuple[float, float, float], tuple[float, float, float]]:
-            limits = (self.l, self.w, self.h)
-            fitted_size = tuple(max(1.0, min(size[i], limits[i] - 4.0)) for i in range(3))
-            fitted_origin = tuple(max(2.0, min(origin[i], limits[i] - fitted_size[i] - 2.0)) for i in range(3))
-            return fitted_origin, fitted_size
 
-        # The visual assets and the physical S300 Pro layout use an A4
-        # sandwich orientation.  CPU cooler, GPU and PSU are therefore
-        # expressed in case axes as length × depth × height after rotation.
-        cpu, cpu_size = fit_box((h.cpu_position_mm.x, h.cpu_position_mm.y, h.cpu_position_mm.z), (95, 53, 95))
-        gpu, gpu_size = fit_box((h.gpu_position_mm.x, h.gpu_position_mm.y, h.gpu_position_mm.z), (h.gpu_length_mm, h.gpu_height_mm, h.gpu_width_mm))
-        psu, psu_size = fit_box((h.psu_position_mm.x, h.psu_position_mm.y, h.psu_position_mm.z), (h.psu_length_mm, h.psu_height_mm, h.psu_width_mm))
+        # Preserve exact requested coordinates and dimensions without silent
+        # clamping so assembly validation rejects out-of-bounds layouts with 422.
+        # In the A4 sandwich layout, CPU cooler, GPU and PSU footprints are
+        # expressed in case axes as (length, thickness/depth, height).
+        cpu = (float(h.cpu_position_mm.x), float(h.cpu_position_mm.y), float(h.cpu_position_mm.z))
+        cpu_size = (95.0, 53.0, 95.0)
+        gpu = (float(h.gpu_position_mm.x), float(h.gpu_position_mm.y), float(h.gpu_position_mm.z))
+        gpu_size = (float(h.gpu_length_mm), float(h.gpu_height_mm), float(h.gpu_width_mm))
+        psu = (float(h.psu_position_mm.x), float(h.psu_position_mm.y), float(h.psu_position_mm.z))
+        psu_size = (float(h.psu_length_mm), float(h.psu_height_mm), float(h.psu_width_mm))
         cpu_inner = tuple(max(1.0, value - 14.0) for value in cpu_size)
         gpu_inner = tuple(max(1.0, value - offset) for value, offset in zip(gpu_size, (10.0, 26.0, 8.0)))
         psu_inner = tuple(max(1.0, value - 16.0) for value in psu_size)

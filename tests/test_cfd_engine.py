@@ -50,7 +50,8 @@ def test_demo_post_processor_payload(tmp_path: Path):
 
 def test_solver_metadata_is_preserved(tmp_path: Path):
     tmp_path.joinpath("solver.log").write_text("cells: 63612\nTime = 800\nSIMPLE solution converged\n")
-    result = PostProcessor(SimulationRequest()).process(tmp_path, "buoyantSimpleFoam")
+    result = PostProcessor(SimulationRequest()).process(tmp_path, "synthetic-demo")
+    assert result.summary.result_kind == "synthetic_demo"
     assert result.summary.mesh_cells == 63612
     assert result.summary.iterations == 800
     assert result.summary.converged is True

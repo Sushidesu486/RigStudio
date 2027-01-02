@@ -72,11 +72,15 @@ def _intersect(a: _Box, b: _Box) -> _Intersection:
     return _Intersection(depth[0] * depth[1] * depth[2], depth)
 
 
-def _smlib_module() -> Any | None:
-    """Load the supported NVIDIA Python binding if installed on a worker."""
-    requested = os.getenv("THERMOITX_COLLISION_KERNEL", "auto").lower()
-    if requested in {"aabb", "box", "analytic"}:
-        return None
+def _requested_kernel() -> str:
+    return os.getenv("RIGSTUDIO_COLLISION_KERNEL", os.getenv("THERMOITX_COLLISION_KERNEL", "auto")).strip().lower()
+
+
+def _strict_smlib_requested() -> bool:
+    return _requested_kernel() in {"smlib", "nvidia-smlib"}
+
+
+def _try_import_smlib() -> Any | None:
     for module_name in ("usd_brep", "_omni_solid"):
         try:
             return importlib.import_module(module_name)
@@ -85,8 +89,40 @@ def _smlib_module() -> Any | None:
     return None
 
 
+def _smlib_module() -> Any | None:
+    """Load the supported NVIDIA Python binding if installed on a worker.
+
+    When SMLib is explicitly required via ``THERMOITX_COLLISION_KERNEL=smlib``
+    (or ``RIGSTUDIO_COLLISION_KERNEL=smlib``), missing bindings raise a hard
+    error instead of silently falling back to ``analytic-aabb``.
+    """
+    requested = _requested_kernel()
+    if requested in {"aabb", "box", "analytic"}:
+        return None
+    module = _try_import_smlib()
+    if module is None and _strict_smlib_requested():
+        raise RuntimeError(
+            "Collision kernel 'smlib' is explicitly required, but neither 'usd_brep' nor '_omni_solid' could be imported"
+        )
+    return module
+
+
 def _kernel_name(module: Any | None) -> str:
     return "nvidia-smlib" if module is not None else "analytic-aabb"
+
+
+def collision_kernel_status() -> dict[str, Any]:
+    """Return non-throwing collision kernel telemetry for health checks."""
+    requested = _requested_kernel()
+    if requested in {"aabb", "box", "analytic"}:
+        return {"requested_kernel": requested, "active_kernel": "analytic-aabb", "smlib_ready": False, "strict_smlib": False}
+    module = _try_import_smlib()
+    return {
+        "requested_kernel": requested,
+        "active_kernel": "nvidia-smlib" if module is not None else ("unavailable" if _strict_smlib_requested() else "analytic-aabb"),
+        "smlib_ready": module is not None,
+        "strict_smlib": _strict_smlib_requested(),
+    }
 
 
 def _smlib_intersection(module: Any, a: _Box, b: _Box) -> float:
@@ -162,9 +198,9 @@ def validate_manifest(manifest: GeometryManifest, clearance_mm: float = 0.5) -> 
                 try:
                     kernel_volume = _smlib_intersection(module, first, second)
                     volume = max(volume, kernel_volume)
-                except Exception:
-                    # Keep the result available even if a preview SMLib wheel
-                    # cannot construct one of the analytic boxes.
+                except Exception as exc:
+                    if _strict_smlib_requested():
+                        raise RuntimeError(f"SMLib boolean intersection failed for {first_name}/{second_name}: {exc}") from exc
                     kernel_volume = None
             if volume > 0:
                 issues.append({
@@ -180,7 +216,7 @@ def validate_manifest(manifest: GeometryManifest, clearance_mm: float = 0.5) -> 
     return {
         "valid": not issues,
         "kernel": _kernel_name(module),
-        "requested_kernel": os.getenv("THERMOITX_COLLISION_KERNEL", "auto"),
+        "requested_kernel": _requested_kernel(),
         "tolerance_mm": 0.0,
         "clearance_requirement_mm": clearance_mm,
         "checked_parts": sorted(_PHYSICAL_PARTS),

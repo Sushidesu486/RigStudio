@@ -233,8 +233,8 @@ function RearInterface({ config, length, plane }: { config: SimulationRequest; l
   const gpuHeight = config.hardware.gpu_width_mm / 1000
   const gpuY = (gpu.y / 1000) + gpuDepth / 2
   const gpuZ = (gpu.z / 1000) + gpuHeight / 2
-  const psuDepth = config.hardware.psu_width_mm / 1000
-  const psuHeight = config.hardware.psu_height_mm / 1000
+  const psuDepth = config.hardware.psu_height_mm / 1000
+  const psuHeight = config.hardware.psu_width_mm / 1000
   const psuY = (psu.y / 1000) + psuDepth / 2
   const psuZ = (psu.z / 1000) + psuHeight / 2
   return <group>

@@ -6,7 +6,7 @@ from typing import Any
 
 from celery import Celery
 
-from cfd_engine.runner import SimulationRunner
+from cfd_engine.runner import SimulationRunner, SimulationStageError
 from cfd_engine.schemas import SimulationRequest
 
 from .task_store import store
@@ -21,7 +21,7 @@ celery_app.conf.update(task_track_started=True, task_serializer="json", result_s
 
 def execute_simulation(task_id: str, request_data: dict[str, Any]) -> dict[str, Any]:
     request = SimulationRequest.model_validate(request_data)
-    store.update(task_id, status="running", progress=1, message="Worker started", residuals=[])
+    store.update(task_id, status="running", stage="running", progress=1, message="Worker started", residuals=[], error=None)
 
     def progress(value: int, message: str, residual: Any) -> None:
         current = store.get(task_id) or {}
@@ -32,11 +32,14 @@ def execute_simulation(task_id: str, request_data: dict[str, Any]) -> dict[str, 
 
     try:
         result = SimulationRunner().run(task_id, request, progress)
+    except SimulationStageError as exc:
+        store.update(task_id, status="failed", stage=exc.stage, progress=100, message=f"Simulation failed ({exc.stage})", error=str(exc))
+        raise
     except Exception as exc:
-        store.update(task_id, status="failed", progress=100, message="Simulation failed", error=str(exc))
+        store.update(task_id, status="failed", stage="unexpected", progress=100, message="Simulation failed", error=str(exc))
         raise
     payload = result.model_dump()
-    store.update(task_id, status="succeeded", progress=100, message="Simulation complete", result=payload)
+    store.update(task_id, status="succeeded", stage="complete", progress=100, message="Simulation complete", result=payload, error=None)
     return payload
 
 

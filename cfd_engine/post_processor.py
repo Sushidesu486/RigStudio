@@ -1,4 +1,4 @@
-"""Convert OpenFOAM or demo fields into a compact browser payload."""
+"""Convert OpenFOAM or explicit demo fields into a compact browser payload."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -18,40 +18,46 @@ class PostProcessor:
 
     def process(self, case_dir: str | Path, solver: str = "synthetic-demo") -> SimulationResult:
         case = Path(case_dir)
-        result = self._try_openfoam(case, solver)
-        if result is None:
+        if solver == "synthetic-demo":
             result = self._synthetic(case, solver)
+        else:
+            # Real solver paths must NEVER silently fall back to synthetic data.
+            result = self._read_openfoam(case, solver)
         (case / "thermoitx-result.json").write_text(result.model_dump_json(indent=2), encoding="utf-8")
         return result
 
-    def _try_openfoam(self, case: Path, solver: str) -> SimulationResult | None:
-        try:
-            import pyvista as pv  # type: ignore
-            reader = pv.OpenFOAMReader(str(case / "controlDict"))
-            reader.set_active_time_value(reader.time_values[-1])
-            mesh = reader.read()["internalMesh"]
-            if "T" not in mesh.array_names or "U" not in mesh.array_names:
-                return None
-            cell_temperatures = mesh["T"] - 273.15
-            cell_velocities = mesh["U"]
-            field = mesh.cell_data_to_point_data()
-            temperatures = field["T"] - 273.15
-            velocities = field["U"]
-            speed = (velocities ** 2).sum(axis=1) ** 0.5
-            summary = SimulationSummary(
-                cpu_avg_c=_region_mean(mesh, cell_temperatures, "cpu_heat_source", self.request.thermal.ambient_c + 45, self.request),
-                cpu_max_c=_region_max(mesh, cell_temperatures, "cpu_heat_source", self.request.thermal.ambient_c + 60, self.request),
-                gpu_avg_c=_region_mean(mesh, cell_temperatures, "gpu_heat_source", self.request.thermal.ambient_c + 55, self.request),
-                gpu_max_c=_region_max(mesh, cell_temperatures, "gpu_heat_source", self.request.thermal.ambient_c + 72, self.request),
-                enclosure_avg_c=float(cell_temperatures.mean()),
-                mean_speed_mps=float((cell_velocities ** 2).sum(axis=1).mean() ** 0.5),
-                solver=solver,
-                case_dir=str(case),
-                **_solver_metadata(case),
-            )
-            return SimulationResult(summary=summary, streamlines=_streamlines_from_mesh(field, temperatures))
-        except Exception:
-            return None
+    def _read_openfoam(self, case: Path, solver: str) -> SimulationResult:
+        import pyvista as pv  # type: ignore
+
+        control_dict = case / "system" / "controlDict"
+        if not control_dict.exists():
+            control_dict = case / "controlDict"
+        if not control_dict.exists():
+            raise RuntimeError(f"OpenFOAM controlDict not found in {case}")
+        reader = pv.OpenFOAMReader(str(control_dict))
+        if not reader.time_values:
+            raise RuntimeError(f"OpenFOAM case in {case} has no written time directories")
+        reader.set_active_time_value(reader.time_values[-1])
+        mesh = reader.read()["internalMesh"]
+        if "T" not in mesh.array_names or "U" not in mesh.array_names:
+            raise RuntimeError(f"OpenFOAM mesh in {case} is missing required T or U fields (found: {mesh.array_names})")
+        cell_temperatures = mesh["T"] - 273.15
+        cell_velocities = mesh["U"]
+        field = mesh.cell_data_to_point_data()
+        temperatures = field["T"] - 273.15
+        summary = SimulationSummary(
+            cpu_avg_c=_region_mean(mesh, cell_temperatures, "cpu_heat_source", self.request),
+            cpu_max_c=_region_max(mesh, cell_temperatures, "cpu_heat_source", self.request),
+            gpu_avg_c=_region_mean(mesh, cell_temperatures, "gpu_heat_source", self.request),
+            gpu_max_c=_region_max(mesh, cell_temperatures, "gpu_heat_source", self.request),
+            enclosure_avg_c=float(cell_temperatures.mean()),
+            mean_speed_mps=float((cell_velocities ** 2).sum(axis=1).mean() ** 0.5),
+            solver=solver,
+            result_kind="openfoam_real",
+            case_dir=str(case),
+            **_run_metadata(case),
+        )
+        return SimulationResult(summary=summary, streamlines=_streamlines_from_mesh(field, temperatures))
 
     def _synthetic(self, case: Path, solver: str) -> SimulationResult:
         t = self.request.thermal
@@ -66,8 +72,9 @@ class PostProcessor:
             enclosure_avg_c=round(ambient + (t.cpu_watts + t.gpu_watts + t.psu_watts * 0.6) * 0.025, 2),
             mean_speed_mps=round(0.65 + sum(f.rpm for fan_bank in (self.request.hardware.top_fans, self.request.hardware.bottom_fans) for f in fan_bank) / 7000, 3),
             solver=solver,
+            result_kind="synthetic_demo",
             case_dir=str(case),
-            **_solver_metadata(case),
+            **_run_metadata(case),
         )
         return SimulationResult(summary=summary, streamlines=_synthetic_streamlines(self.request, summary))
 
@@ -99,6 +106,20 @@ def _synthetic_streamlines(request: SimulationRequest, summary: SimulationSummar
         temperature_range_c=[round(temperature_min, 2), round(temperature_max, 2)],
         isosurfaces=_synthetic_isosurfaces(request, temperature_min, temperature_max),
     )
+
+
+def _run_metadata(case: Path) -> dict[str, Any]:
+    metadata: dict[str, Any] = {}
+    config_path = case / "run_config.json"
+    if config_path.exists():
+        try:
+            config = json.loads(config_path.read_text(encoding="utf-8"))
+            if config.get("mesh_mode"):
+                metadata["mesh_mode"] = str(config["mesh_mode"])
+        except (OSError, json.JSONDecodeError):
+            pass
+    metadata.update(_solver_metadata(case))
+    return metadata
 
 
 def _solver_metadata(case: Path) -> dict[str, Any]:
@@ -150,6 +171,12 @@ def _streamlines_from_mesh(mesh: Any, temperatures: Any) -> StreamlinePayload:
 
 def _polydata_lines(stream: Any, values: list[float]) -> list[list[list[float]]]:
     encoded = stream.lines.tolist()
+    stream_temps: list[float] | None = None
+    try:
+        if "T" in stream.array_names:
+            stream_temps = [float(v) - 273.15 for v in stream["T"]]
+    except Exception:
+        stream_temps = None
     lines: list[list[list[float]]] = []
     cursor = 0
     while cursor < len(encoded):
@@ -159,7 +186,11 @@ def _polydata_lines(stream: Any, values: list[float]) -> list[list[list[float]]]
         cursor += count
         if len(indices) < 2:
             continue
-        lines.append([[round(float(stream.points[index][axis]), 5) for axis in range(3)] + [round(values[0], 2)] for index in indices])
+        line: list[list[float]] = []
+        for index in indices:
+            point_temp = stream_temps[index] if stream_temps is not None and index < len(stream_temps) else values[index % len(values)]
+            line.append([round(float(stream.points[index][axis]), 5) for axis in range(3)] + [round(point_temp, 2)])
+        lines.append(line)
         if len(lines) >= 150:
             break
     return lines
@@ -167,13 +198,17 @@ def _polydata_lines(stream: Any, values: list[float]) -> list[list[list[float]]]
 
 def _fallback_mesh_lines(mesh: Any, values: list[float]) -> list[list[list[float]]]:
     bounds = mesh.bounds
-    seed = mesh.points[:: max(1, len(mesh.points) // 150)]
+    stride = max(1, len(mesh.points) // 150)
     lines = []
-    for point in seed[:150]:
+    for seed_idx in range(0, len(mesh.points), stride):
+        point = mesh.points[seed_idx]
+        point_temp = values[seed_idx] if seed_idx < len(values) else values[0]
         line = []
         for step in range(8):
-            line.append([round(float(point[0]), 5), round(float(point[1]), 5), round(float(point[2] + step * (bounds[5] - bounds[4]) / 20), 5), round(values[0], 2)])
+            line.append([round(float(point[0]), 5), round(float(point[1]), 5), round(float(point[2] + step * (bounds[5] - bounds[4]) / 20), 5), round(point_temp, 2)])
         lines.append(line)
+        if len(lines) >= 150:
+            break
     return lines
 
 
@@ -189,34 +224,27 @@ def _mesh_isosurfaces(mesh: Any, temperature_range: list[float]) -> list[IsoSurf
     return surfaces
 
 
-def _region_values(mesh: Any, values: Any, name: str, request: SimulationRequest) -> Any | None:
-    try:
-        part = next(part for part in GeometryBuilder(request).manifest().parts if part.name == name)
-        centers = mesh.cell_centers().points
-        origin = [value / 1000 for value in part.origin_mm]
-        upper = [(part.origin_mm[i] + part.size_mm[i]) / 1000 for i in range(3)]
-        mask = (
-            (centers[:, 0] >= origin[0]) & (centers[:, 0] <= upper[0]) &
-            (centers[:, 1] >= origin[1]) & (centers[:, 1] <= upper[1]) &
-            (centers[:, 2] >= origin[2]) & (centers[:, 2] <= upper[2])
-        )
-        selected = values[mask]
-        if len(selected):
-            return selected
-    except Exception:
-        pass
-    return None
+def _region_values(mesh: Any, values: Any, name: str, request: SimulationRequest) -> Any:
+    part = next(part for part in GeometryBuilder(request).manifest().parts if part.name == name)
+    centers = mesh.cell_centers().points
+    origin = [value / 1000 for value in part.origin_mm]
+    upper = [(part.origin_mm[i] + part.size_mm[i]) / 1000 for i in range(3)]
+    mask = (
+        (centers[:, 0] >= origin[0]) & (centers[:, 0] <= upper[0]) &
+        (centers[:, 1] >= origin[1]) & (centers[:, 1] <= upper[1]) &
+        (centers[:, 2] >= origin[2]) & (centers[:, 2] <= upper[2])
+    )
+    selected = values[mask]
+    if len(selected) == 0:
+        raise RuntimeError(f"OpenFOAM mesh contains no cells inside heat-source region '{name}'")
+    return selected
 
 
-def _region_mean(mesh: Any, values: Any, name: str, fallback: float, request: SimulationRequest) -> float:
+def _region_mean(mesh: Any, values: Any, name: str, request: SimulationRequest) -> float:
     selected = _region_values(mesh, values, name, request)
-    if selected is not None:
-        return float(selected.mean())
-    return float(fallback)
+    return float(selected.mean())
 
 
-def _region_max(mesh: Any, values: Any, name: str, fallback: float, request: SimulationRequest) -> float:
+def _region_max(mesh: Any, values: Any, name: str, request: SimulationRequest) -> float:
     selected = _region_values(mesh, values, name, request)
-    if selected is not None:
-        return float(selected.max())
-    return float(fallback)
+    return float(selected.max())

@@ -32,7 +32,7 @@ class ChassisConfig(BaseModel):
 class ThermalConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
     cpu_watts: float = Field(default=85, ge=45, le=120)
-    gpu_watts: float = Field(default=250, ge=150, le=320)
+    gpu_watts: float = Field(default=160, ge=150, le=320)
     psu_watts: float = Field(default=45, ge=0, le=150)
     ambient_c: float = Field(default=25, ge=-20, le=60)
 
@@ -80,8 +80,9 @@ class SimulationRequest(BaseModel):
     chassis: ChassisConfig = Field(default_factory=ChassisConfig)
     thermal: ThermalConfig = Field(default_factory=ThermalConfig)
     hardware: HardwareConfig = Field(default_factory=HardwareConfig)
-    max_steps: int = Field(default=800, ge=20, le=800)
+    max_steps: int = Field(default=5000, ge=20, le=10000)
     refinement_level: int = Field(default=2, ge=1, le=4)
+    convergence_profile: Literal["standard", "high"] = "standard"
 
 
 class TaskAccepted(BaseModel):
@@ -104,7 +105,9 @@ class SimulationSummary(BaseModel):
     enclosure_avg_c: float
     mean_speed_mps: float
     solver: str
+    result_kind: Literal["openfoam_real", "synthetic_demo"] = "openfoam_real"
     case_dir: str
+    mesh_mode: str | None = None
     mesh_cells: int | None = None
     iterations: int | None = None
     converged: bool | None = None
@@ -135,6 +138,7 @@ class TaskStatus(BaseModel):
     status: Literal["queued", "running", "succeeded", "failed"]
     progress: int = 0
     message: str = "Queued"
+    stage: str | None = None
     residuals: list[ResidualPoint] = Field(default_factory=list)
     result: SimulationResult | None = None
     error: str | None = None
