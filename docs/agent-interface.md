@@ -28,7 +28,7 @@ curl -s https://rigstudio.shouss.top/api/agent/current/render.svg -o scene.svg
 ```
 
 The JSON response contains the validated `SimulationRequest`, the millimetre
-coordinate frame, every geometry component, the five glTF resources, S300 Pro
+coordinate frame, every geometry component, the glTF resources, S300 Pro
 compatibility constraints, camera framing and the render URL. The SVG is a
 deterministic isometric technical render generated from the same manifest used
 by the CFD case generator. Its `<metadata>` element contains the exact geometry
@@ -61,5 +61,5 @@ effort, so a temporary API outage never blocks the interactive layout editor.
 - `x` runs front to rear, `y` runs from the motherboard side toward the GPU side, and `z` runs bottom to top.
 - Field coordinates used by OpenFOAM remain metres.
 - Asset URLs are public `/models/*.glb` resources authored in Blender metre units.
-- `assets[].rotation_quat_xyzw` records the applied Blender-to-case rotation. The motherboard remains in the shared X/Z plane, the GPU is flipped so its bracket is at the rear X=max face, and CPU, PSU and fans use the quarter-turn needed by their Y-up exports.
+- `assets[].rotation_quat_xyzw` records the applied Blender-to-case rotation. The motherboard remains in the shared X/Z plane, the GPU is flipped so its bracket is at the rear X=max face, CPU and PSU use the quarter-turn needed by their Y-up exports, and the panel fans are authored directly in the case plane.
 - `constraints.interfaces` records the front I/O, rear motherboard shield, GPU two-slot bracket, and SFX-L IEC inlet planes. Geometry positions in the response are the final physical placements.
