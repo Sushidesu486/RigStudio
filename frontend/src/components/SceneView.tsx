@@ -204,9 +204,25 @@ function PanelFans({ length, width, height, plane }: { length: number; width: nu
 }
 
 function FanAssembly({ position, radius, color, plane, blades, vertical = false }: { position: Vec3; radius: number; color: string; plane: THREE.Plane; blades: number; vertical?: boolean }) {
+  const bladeGeometry = useMemo(() => {
+    const inner = radius * .18
+    const outer = radius * .86
+    const points = [
+      [inner, -.24],
+      [outer * .68, .02],
+      [outer, .16],
+      [outer * .92, .34],
+      [inner * 1.05, .08],
+    ].map(([r, angle]) => new THREE.Vector2(r * Math.cos(angle), r * Math.sin(angle)))
+    const shape = new THREE.Shape(points)
+    const geometry = new THREE.ExtrudeGeometry(shape, { depth: .003, bevelEnabled: true, bevelSegments: 2, bevelSize: .00045, bevelThickness: .00035 })
+    geometry.translate(0, 0, -.0015)
+    return geometry
+  }, [radius])
   return <group position={position} rotation={vertical ? [Math.PI / 2, 0, 0] : undefined}>
-    <mesh rotation={[Math.PI / 2, 0, 0]}><cylinderGeometry args={[radius, radius, .008, 32]} /><meshStandardMaterial color="#101820" metalness={0.65} roughness={0.28} clippingPlanes={[plane]} /></mesh>
-    {Array.from({ length: blades }, (_, index) => { const angle = (index / blades) * Math.PI * 2; return <mesh key={index} position={[Math.cos(angle) * radius * .34, Math.sin(angle) * radius * .34, .006]} rotation={[0, 0, angle]}><boxGeometry args={[radius * 1.03, radius * .16, .003]} /><meshStandardMaterial color={color} metalness={0.5} roughness={0.3} clippingPlanes={[plane]} /></mesh> })}
+    <mesh><torusGeometry args={[radius * .9, Math.max(radius * .055, .0018), 10, 40]} /><meshStandardMaterial color="#101820" metalness={0.65} roughness={0.28} clippingPlanes={[plane]} /></mesh>
+    {Array.from({ length: 4 }, (_, index) => { const angle = (index / 4) * Math.PI * 2; return <mesh key={`brace-${index}`} position={[Math.cos(angle) * radius * .43, Math.sin(angle) * radius * .43, 0]} rotation={[0, 0, angle]}><boxGeometry args={[radius * .70, Math.max(radius * .045, .0015), .0025]} /><meshStandardMaterial color="#1d2a35" metalness={0.65} roughness={0.28} clippingPlanes={[plane]} /></mesh> })}
+    {Array.from({ length: blades }, (_, index) => { const angle = (index / blades) * Math.PI * 2; return <mesh key={index} geometry={bladeGeometry} position={[0, 0, .006]} rotation={[0, 0, angle]}><meshStandardMaterial color={color} metalness={0.5} roughness={0.3} clippingPlanes={[plane]} /></mesh> })}
     <mesh position={[0, 0, .009]}><cylinderGeometry args={[radius * .16, radius * .16, .012, 20]} /><meshStandardMaterial color={color} emissive={color} emissiveIntensity={0.25} clippingPlanes={[plane]} /></mesh>
   </group>
 }
