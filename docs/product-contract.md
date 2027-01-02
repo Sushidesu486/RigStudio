@@ -43,7 +43,7 @@
 
 1. **统一品牌命名**：对外 UI、API 标题、文档与新接口统一更名为 **RigStudio**；底层 `a700` 的 systemd 服务（`thermoitx-api`）与 `THERMOITX_*` 环境变量在过渡期保留兼容别名，避免破坏线上运行基线。
 2. **无原厂 STEP 零件的 v1 保真度口径**：对暂无公开原厂 STEP 的 4 类组件（`S300 Pro`、`ASUS ROG STRIX B760-I`、`Thermalright AXP90-X53`、`SFX-L PSU`），首版采用**官方图纸 + 实测包络约束的高精参数化重建**，并在资产清单中诚实标注 `fidelity: "parametric_reconstruction"`。
-3. **OpenFOAM 求解算力与耗时策略**：`a700` 上单次真实计算**以精度为主、不设人为短超时上限**；后续通过域分解并行（`decomposePar` + MPI + `reconstructPar`）做并行优化，单算例资源上限为**占满一整颗 CPU Socket**。
+3. **OpenFOAM 求解算力、内存硬约束与并行策略**：`a700` 实测硬件为 **2 × AMD EPYC 9654（96 物理核/Socket，384 MiB L3/Socket）+ 62 GiB RAM（可用 51 GiB，0 Swap）**。单次真实计算**以精度为主、不设人为短超时上限**；部署层对 OpenFOAM 容器施加**硬内存上限（`--memory 38g --memory-swap 38g`）**且生产 worker 同一时间仅允许 **1 个求解任务**运行（其余排队），杜绝无 Swap 环境下 OOM；并行优化上限绑定 **1 颗完整 CPU Socket（最多 96 物理核，严格单 NUMA 如 `0-95`，禁 SMT）**，并把求解算例目录迁至本地盘（避开已用 97% 的 NFS `/home`）。
 4. **稳态热运算收敛阈值（`eps`）**：以稳态 `buoyantSimpleFoam` 残差阈值 `eps` 为核心停止准则（详见第 7.4 节），不再被过短的步数上限草率截断。
 5. **公网写操作鉴权**：统一接入 **`auth.shouss.top`（Sentri IdP）**，浏览器端采用 Sentri ForwardAuth（`.shouss.top` SSO Cookie），无浏览器 Agent / CLI 端采用 Sentri Scoped Access Token（`sat_...`，`GET /auth/session` 校验，`aud="rigstudio"`），详见第 8.5 节与第 10.2 节。
 
@@ -259,7 +259,7 @@ glTF 标准为 Y-up，而 RigStudio 机箱坐标系为 Z-up。每个资产在箱
 | `chassis` | `length_mm [220,450]`、`width_mm [90,250]`、`height_mm [130,320]`、`side_panel_open_area [0,0.9]`、`cpu_duct (bool)` | `310 / 134 / 205 / 0.42 / true` | **差距**：`side_panel_open_area` 与 `cpu_duct` 目前未写入 OpenFOAM 字典；Gate 3 必须全部真实生效 |
 | `thermal` | `cpu_watts [45,120]`、`gpu_watts [150,320]`、`psu_watts [0,150]`、`ambient_c [-20,60]` | `85 / 160 / 45 / 25` | **差距**：`schemas.py` 当前默认 `gpu_watts=250`，与前端/文档 `160 W`（Palit 4060 Ti TDP）不一致；Gate 1 统一为 `160 W` |
 | `hardware` | 具名尺寸、位置、`cpu_fan_rpm [800,3000]`、`top_fans[2]`、`bottom_fans[1]`（每扇 `rpm [800,2200]`、`direction: exhaust\|intake`、`enabled: bool`） | 见第 2.1/5.1 节 | **差距**：`cpu_fan_rpm` 当前未写入 `fvOptions`；Gate 3 必须驱动 CPU 下压风道动量源 |
-| 求解控制 | `max_steps`（高上限安全保护，默认提高至 `4000`，以达标 `eps` 提前收敛退出为主）、`refinement_level [1,4]`、`convergence_eps`（收敛阈值配置） | `4000 / 2 / 1e-4 (h,T 1e-5)` | 控制 `controlDict.endTime`、`fvSolution.residualControl` 与 `snappyHexMesh` 表面加密等级 |
+| 求解控制 | `max_steps`（高上限安全保护，默认 `5000`，高精档最高 `10000`，以达标 `eps` 提前收敛退出为主）、`refinement_level [1,4]`、`convergence_profile ("standard" \| "high")` | `5000 / 2 / "standard"` | 控制 `controlDict.endTime`、`fvSolution.residualControl`、`snappyHexMesh` 加密等级与单 Socket 阶梯并行核数 |
 
 ### 7.2 物理模型与边界条件合同
 
@@ -285,16 +285,21 @@ glTF 标准为 Y-up，而 RigStudio 机箱坐标系为 Z-up。每个资产在箱
 > **概念说明**：“未收敛”专指稳态热流体求解（`buoyantSimpleFoam` SIMPLE 迭代）在达到最大迭代保护步数前，流场与温度场的代数方程残差仍未降到收敛阈值 `eps` 以下，或物理场出现震荡/发散。
 
 - **监控指标**：每步解析 `p_rgh`（continuity）、`h/T`（temperature/energy）、`U`（velocity）残差并通过 `GET /api/tasks/{task_id}` 实时上报，同时追踪 CPU/GPU 区域温度随迭代步的漂移量 `ΔT`。
-- **最小收敛阈值 `eps` 与退出准则（精度为主，同时满足）**：
-  1. **残差门槛（`fvSolution.SIMPLE.residualControl`）**：`p_rgh ≤ eps_p (1e-4)`、`U ≤ eps_u (1e-4)`、`h / T ≤ eps_t (1e-5)`、`k, omega ≤ 1e-4`（能量方程采用更严格的 `1e-5`，确保热场稳定）；
-  2. **温度稳态判据**：最近 50 步内 `|ΔT_cpu_max| < 0.05 °C` 且 `|ΔT_gpu_max| < 0.05 °C`；
-  3. **物理与守恒检查**：无 `NaN`/`Inf`，`T_min ≥ ambient_c - 1 °C`，进出风质量守恒误差 `< 2%`、全箱稳态能量守恒误差 `|Q_in - Q_out| / Q_in < 5%`（Gate 3 初版允许 `< 10%`，Gate 5 收紧至 `< 5%`）。
-- **算力与安全上限策略**：
-  - `a700` 单次真实求解**不设人为短时间超时**（移除硬编码 3600s 强杀，或允许生产配置为无上限），仅保留发散熔断（残差 `> 1e3` 或出现 `NaN`/`Floating point exception` 立即中止）与高迭代步安全上限（如默认 `max_steps = 4000`，以达到 `eps` 提前自然收敛为主）。
-  - 并行优化路线：后续接入 `decomposePar` / `mpirun` / `reconstructPar`，单算例核心数上限绑定至 `a700` **单颗物理 CPU Socket 的全部物理核**（通过环境变量与 NUMA 亲和性配置，避免跨 Socket 访存退化）。
+- **最小收敛阈值 `eps` 与退出准则（基于 `a700` EPYC 9654 算力，精度为主，同时满足）**：
+  1. **精确默认档（`standard`，默认）**：`p_rgh ≤ 1e-4`、`U ≤ 1e-4`、**`h / T ≤ 1e-5`**、`k, omega ≤ 1e-4`；最近 100 步 `|ΔT_cpu_max| < 0.05 °C` 且 `|ΔT_gpu_max| < 0.05 °C`；质量守恒误差 `< 1%`，能量守恒误差 `< 5%`；保护步数上限 `max_steps = 5000`。
+  2. **高精标定档（`high`，用于 L3/L4 校验）**：`p_rgh ≤ 1e-5`、`U ≤ 1e-5`、**`h / T ≤ 1e-6`**、`k, omega ≤ 1e-5`；最近 100 步 `|ΔT| < 0.02 °C`；质量守恒误差 `< 0.5%`，能量守恒误差 `< 2%`；保护步数上限 `max_steps = 10000`。
+  3. **物理合理性**：全程无 `NaN`/`Inf`，且 `T_min ≥ ambient_c - 1 °C`。
+- **算力、单 Socket 并行阶梯与硬内存约束（针对 `a700` 62 GiB / 0 Swap）**：
+  - **超时与熔断**：`a700` 单次真实求解**不设墙钟短超时**，仅保留数值发散熔断（残差 `> 1e3` 或出现 `NaN`/`Floating point exception` 立即中止）与 `max_steps` 保护上限。
+  - **硬内存上限与并发锁**：OpenFOAM 容器启动强制施加 `--memory 38g --memory-swap 38g`（可通过 `RIGSTUDIO_OPENFOAM_MEMORY` 调整，默认 `38g`），且生产模式同一时刻最多允许 **1 个** OpenFOAM 任务执行（其余排队），防止 62 GiB 无 Swap 主机 OOM。
+  - **单 Socket NUMA 并行阶梯**（严格绑单 NUMA 物理核如 `--cpuset-cpus=0-95`，禁 SMT，目标 `~30k–50k cells/rank`）：
+    - `L1`（`~20 万–50 万` cells）：`16` 核（预估 `4–7 GiB`）
+    - `L2`（默认，`~60 万–150 万` cells）：`32` 核（预估 `8–15 GiB`）
+    - `L3`（`~150 万–350 万` cells）：`64` 核（预估 `16–26 GiB`）
+    - `L4`（上限，`~350 万–600 万` cells）：`96` 核占满单 Socket（预估 `28–38 GiB`，受 `38g` 硬内存保护）
 - **未达 `eps`（未收敛）处理**：
   - 若触发发散熔断：立即终止并标为 `status = "failed"`（`stage = "solver_diverged"`）。
-  - 若跑满安全步数上限仍未达到 `eps`：`converged` 必须为 `false`，不得标为 `Converged field`；是否直接标为 `failed` 或保留诊断场（附显眼 `UNCONVERGED` 警告）按第 13 节最终确认执行。
+  - 若跑满 `max_steps` 仍未达到 `eps`：标为 `status = "failed"`（`stage = "unconverged"`，`converged = false`），同时完整保留算例目录、日志与诊断场文件以便排错，绝不作为合格稳态成品放行。
 
 ### 7.5 结果载荷与后处理合同（Results）
 
@@ -411,8 +416,8 @@ glTF 标准为 Y-up，而 RigStudio 机箱坐标系为 Z-up。每个资产在箱
 |---|---|
 | 公网入口 | `https://rigstudio.shouss.top`（HTTPS TLS，反向代理前端静态构建产物与 `/api/*`） |
 | API 进程 | systemd 服务 `thermoitx-api`（`active`），运行于 `.venv312`（CPython `3.12.13` + `usd-brep 2.0.0`） |
-| 关键环境变量 | `THERMOITX_COLLISION_KERNEL=smlib`、`THERMOITX_DEMO_MODE=0`、`THERMOITX_MESH_MODE=snappy`、`THERMOITX_OPENFOAM_IMAGE=<v2412-image>`、`THERMOITX_DATA_DIR=<persistent-path>`、`RIGSTUDIO_AUTH_MODE=sentri`、`RIGSTUDIO_SENTRI_ENDPOINTS=<primary,standby>`、`RIGSTUDIO_OPENFOAM_SOCKET_CORES=<1-socket-cores>` |
-| 求解执行层 | OpenFOAM v2412 Docker 容器（隔离权限 `--user uid:gid`，单次计算无短超时上限、以达 `eps` 收敛为主；后续并行优化上限绑定单颗 CPU Socket 全部物理核） |
+| 关键环境变量 | `THERMOITX_COLLISION_KERNEL=smlib`、`THERMOITX_DEMO_MODE=0`、`THERMOITX_MESH_MODE=snappy`、`THERMOITX_OPENFOAM_IMAGE=openeuler/openfoam:2412-oe2403sp1`、`THERMOITX_DATA_DIR=<local-disk-path>`、`RIGSTUDIO_AUTH_MODE=sentri`、`RIGSTUDIO_SENTRI_ENDPOINTS=<primary,standby>`、`RIGSTUDIO_OPENFOAM_MEMORY=38g`、`RIGSTUDIO_OPENFOAM_CPUSET=0-95` |
+| 求解执行层 | OpenFOAM v2412 Docker 容器（隔离权限 `--user uid:gid`、`--memory 38g --memory-swap 38g` 硬内存限制、单 NUMA `--cpuset-cpus` 绑定单 Socket 最多 96 物理核、单任务排队防 OOM、算例写入本地盘 `/dev/sda1` 避开 97% 满的 NFS `/home`） |
 | 任务持久化与恢复 | 任务记录与原始请求持久化于 `THERMOITX_DATA_DIR/tasks/*.json`（及可选 Redis/Celery）；API 启动自动触发 `recover_incomplete_tasks` 恢复未完成任务 |
 | 设计状态持久化 | `THERMOITX_DATA_DIR/agent-current.json` 原子写入，服务重启不丢失最新布局与 `revision` |
 
@@ -459,16 +464,11 @@ glTF 标准为 Y-up，而 RigStudio 机箱坐标系为 Z-up。每个资产在箱
 
 ---
 
-## 13. 已确认决策与剩余待确认微调项
+## 13. 已定稿决策记录（Gate 0 Locked）
 
-### 13.1 已确认事项（已合入本合同）
-
-- **品牌统一**：统一更名为 **RigStudio**（运维层保留 `thermoitx-api` / `THERMOITX_*` 兼容别名）。
-- **无原厂 STEP 零件保真度**：接受官方图纸 + 实测包络约束的高精参数化重建（诚实标注 `parametric_reconstruction`）。
-- **OpenFOAM 耗时与并行策略**：`a700` 单次真实求解无短耗时上限、精度为主，后续做 MPI 并行优化，单任务资源上限为占满 1 颗完整 CPU Socket。
-- **公网写鉴权**：统一接入 `auth.shouss.top`（Sentri ForwardAuth + `sat_...` Scoped Access Token via `GET /auth/session`）。
-
-### 13.2 仅剩 2 项启动前微调确认
-
-1. **最小收敛阈值 `eps` 具体默认档位**：建议默认 `eps_p = 1e-4`、`eps_u = 1e-4`、`eps_t (h/T) = 1e-5`、最近 50 步 `|ΔT| < 0.05 °C`、保护步数上限 `max_steps = 4000`；当跑满 `4000` 步仍未达 `eps` 时，建议默认标为 `status = "failed"`（但保留完整 case 与诊断场供排查），确认是否采纳？
-2. **多 Agent 协作方式与启动授权**：确认是否先将本合同合入 `main`，并在 Gate 1（单人快速止血）与 Gate 2–4（是否启用 `/swarm` 分工并行）间拍板后立即开干？
+1. **品牌统一**：对外 UI、API 与文档统一更名为 **RigStudio**（运维层保留 `thermoitx-api` / `THERMOITX_*` 兼容别名）。
+2. **无原厂 STEP 零件保真度**：采用官方图纸 + 实测包络约束的高精参数化重建，诚实标注 `parametric_reconstruction`。
+3. **`a700` 算力与硬内存上限**：实测硬件 `2 × AMD EPYC 9654`（96 核/Socket）+ `62 GiB RAM`（0 Swap）；单次真实求解无短超时、精度为主；容器层硬约束 `--memory 38g --memory-swap 38g` 与单并发求解防 OOM；后续并行上限绑定单 Socket（`16/32/64/96` 阶梯，绑单 NUMA 物理核），算例目录迁本地盘避开 97% 满的 NFS `/home`。
+4. **最小收敛阈值 `eps`**：默认 `standard` 档（`p/U ≤ 1e-4`、`h/T ≤ 1e-5`、100 步 `|ΔT| < 0.05 °C`、`max_steps = 5000`），另设 `high` 标定档（`h/T ≤ 1e-6`、`max_steps = 10000`）；未达 `eps` 或发散标 `failed` 并完整保留诊断场。
+5. **公网写鉴权**：统一接入 `auth.shouss.top`（Sentri ForwardAuth + `sat_...` Scoped Access Token via `GET /auth/session`，Fail-Closed）。
+6. **执行编排**：单兵先行快速收口 **Gate 1**，底座契约锁死后在 **Gate 2–4** 按专业线评估启用 `/swarm` 并行推进。
