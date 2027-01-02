@@ -15,6 +15,10 @@ python3 tools/rigstudio_agent.py render --output scene.svg
 ```
 
 Set `RIGSTUDIO_URL` to point the same commands at a staging server.
+The command wrapper never opens, controls or redirects a local browser.
+
+The browser is only needed for a human visual acceptance pass. Agent workflows
+can stay browserless by calling the CLI or the HTTPS endpoints directly.
 
 ## Read the current design
 
