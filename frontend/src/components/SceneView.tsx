@@ -57,7 +57,7 @@ function Scene({ config, result, mode, clip }: Props) {
     {useImportedAssets && <Suspense fallback={null}>
       <GltfAsset url="/models/psu.glb" position={centerOf(psu, [psuSize[0], psuSize[2], psuSize[1]])} fitSize={[psuSize[0], psuSize[2], psuSize[1]]} rotation={[Math.PI / 2, 0, 0]} plane={plane} />
     </Suspense>}
-    <PanelFans length={l} width={w} height={h} plane={plane} />
+    <Suspense fallback={null}><PanelFans length={l} width={w} height={h} plane={plane} /></Suspense>
     {mode === 'cfd' && result?.streamlines.lines.map((line, index) => <Line key={index} points={line.map(([x, y, z]) => [x, y, z] as Vec3)} color={temperatureColor(line[line.length - 1]?.[3] ?? 30, result.streamlines.temperature_range_c)} lineWidth={0.7} transparent opacity={0.7} />)}
     {mode === 'cfd' && result?.streamlines.isosurfaces.map((surface, index) => <Line key={`iso-${index}`} points={surface.vertices.map(([x, y, z]) => [x, y, z] as Vec3)} color={temperatureColor(surface.level_c, result.streamlines.temperature_range_c)} lineWidth={1.2} transparent opacity={0.45} />)}
     {mode === 'layout' && <Text position={[origin(cpu)[0] + .0375, origin(cpu)[1] + .0375, origin(cpu)[2] + .061]} fontSize={.012} color="#b9e9ff">CPU {config.thermal.cpu_watts}W</Text>}
@@ -200,9 +200,14 @@ function PsuModel({ origin, size, plane, label }: { origin: Vec3; size: Vec3; pl
 function PanelFans({ length, width, height, plane }: { length: number; width: number; height: number; plane: THREE.Plane }) {
   const topFanSize = Math.min(.12, width - .01, (length - .02) / 2)
   const topX0 = Math.max(.005, (length - 2 * topFanSize - .01) / 2)
-  const bottomFanSize = Math.min(.09, width - .01, length - .02)
+  const bottomFanSize = Math.min(.092, width - .01, length - .02)
   const positions: Vec3[] = [[topX0 + topFanSize / 2, width / 2, height - .008], [topX0 + topFanSize + .01 + topFanSize / 2, width / 2, height - .008], [length / 2, width / 2, .008]]
-  return <>{positions.map((position, index) => <FanAssembly key={index} position={position} radius={Math.min((index < 2 ? topFanSize : bottomFanSize) * .39, .053)} color={index < 2 ? '#ff9d57' : '#64e7b0'} plane={plane} blades={9} />)}</>
+  return <>{positions.map((position, index) => {
+    const size = index < 2 ? topFanSize : bottomFanSize
+    const url = index < 2 ? '/models/noctua-nf-a12x15.glb' : '/models/noctua-nf-a9x14.glb'
+    const targetThickness = index < 2 ? .015 : .014
+    return <GltfAsset key={index} url={url} position={position} fitSize={[size, size, targetThickness]} plane={plane} />
+  })}</>
 }
 
 function FanAssembly({ position, radius, color, plane, blades, vertical = false }: { position: Vec3; radius: number; color: string; plane: THREE.Plane; blades: number; vertical?: boolean }) {

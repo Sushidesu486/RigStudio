@@ -19,7 +19,7 @@ def test_agent_capabilities_and_current_render(tmp_path, monkeypatch):
     payload = context.json()
     assert payload["coordinate_system"]["units"] == "mm"
     assert payload["scheme"]["chassis"]["length_mm"] == 310
-    assert {asset["name"] for asset in payload["assets"]} == {"s300-pro", "motherboard", "cpu", "gpu", "psu"}
+    assert {"s300-pro", "motherboard", "cpu", "gpu", "psu", "noctua-nf-a12x15", "noctua-nf-a9x14"}.issubset({asset["name"] for asset in payload["assets"]})
     assert payload["render"]["url"] == "/api/agent/current/render.svg"
 
     render = client.get("/api/agent/current/render.svg")

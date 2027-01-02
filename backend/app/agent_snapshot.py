@@ -193,6 +193,8 @@ def _asset_manifest(parts: dict[str, BoxPart]) -> list[dict]:
         ("cpu", "cpu_heatsink", "Thermalright AXP90-X53 / 92 mm cooler", "/models/cpu.glb", "parametric_reconstruction"),
         ("gpu", "gpu_heatsink", "Palit GeForce RTX 4060 Ti Dual OC 8GB", "/models/gpu.glb", "manufacturer_external_3d"),
         ("psu", "psu_unit", "SFX-L PSU", "/models/psu.glb", "parametric_reconstruction"),
+        ("noctua-nf-a12x15", "top_fan_1", "Noctua NF-A12x15 PWM top fan", "/models/noctua-nf-a12x15.glb", "manufacturer_cad"),
+        ("noctua-nf-a9x14", "bottom_fan_1", "Noctua NF-A9x14 PWM bottom fan", "/models/noctua-nf-a9x14.glb", "manufacturer_cad"),
     )
     provenance = {
         "s300-pro": {"source_model": "Shiny Snake S300 Pro", "source_url": "https://www.shinysnake.com/", "dimensions_mm": [310, 134, 205]},
@@ -200,6 +202,8 @@ def _asset_manifest(parts: dict[str, BoxPart]) -> list[dict]:
         "cpu": {"source_model": "Thermalright AXP90-X53", "source_url": "https://www.thermalright.com/product/axp90-x53/", "dimensions_mm": [94.5, 95, 53], "fidelity_note": "parametric reconstruction with 92 mm fan envelope"},
         "gpu": {"source_model": "Palit GeForce RTX 4060 Ti Dual OC 8GB", "product_code": "NE6406TT19P1-1060D", "source_url": "https://www.palit.com/palit/vgapro.php?id=4848&lang=en&pn=NE6406TT19P1-1060D&tab=sp", "dimensions_mm": [249.9, 123.5, 40.1], "fidelity_note": "Palit Maker cover/backplate CAD plus constrained PCB, heatsink and rotor reconstruction"},
         "psu": {"source_model": "SFX-L 600W", "dimensions_mm": [125, 100, 63]},
+        "noctua-nf-a12x15": {"source_model": "Noctua NF-A12x15 PWM", "source_url": "https://www.noctua.at/en/products/nf-a12x15-pwm/downloads", "dimensions_mm": [120, 120, 15], "mounting_hole_spacing_mm": [105, 105]},
+        "noctua-nf-a9x14": {"source_model": "Noctua NF-A9x14 PWM", "source_url": "https://www.noctua.at/en/products/nf-a9x14-pwm/downloads", "dimensions_mm": [92, 92, 14], "mounting_hole_spacing_mm": [82.5, 82.5]},
     }
     result = []
     for name, part_name, role, url, fidelity in mapping:
