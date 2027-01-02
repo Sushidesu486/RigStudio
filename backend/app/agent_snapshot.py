@@ -15,6 +15,7 @@ import json
 import math
 import os
 from pathlib import Path
+import threading
 from typing import Literal
 import uuid
 
@@ -35,9 +36,22 @@ class AgentView(BaseModel):
     camera: dict | None = None
 
 
+class RevisionConflictError(RuntimeError):
+    """Raised when a design write does not match the current persisted revision."""
+
+    def __init__(self, current_revision: int, expected_revision: int) -> None:
+        self.current_revision = current_revision
+        self.expected_revision = expected_revision
+        super().__init__(
+            f"Revision conflict: expected revision {expected_revision}, "
+            f"current revision is {current_revision}"
+        )
+
+
 class AgentDesign(BaseModel):
     model_config = ConfigDict(extra="forbid")
     revision: int = Field(default=0, ge=0)
+    expected_revision: int | None = Field(default=None, ge=0)
     request: SimulationRequest = Field(default_factory=SimulationRequest)
     view: AgentView = Field(default_factory=AgentView)
 
@@ -60,19 +74,32 @@ class AgentSnapshot(BaseModel):
 
 _DATA_DIR = Path(os.getenv("THERMOITX_DATA_DIR", ".thermoitx-data"))
 _CURRENT_PATH = _DATA_DIR / "agent-current.json"
+_STATE_LOCK = threading.Lock()
 
 
 def default_design() -> AgentDesign:
     return AgentDesign()
 
 
-def save_current(design: AgentDesign) -> None:
-    previous = load_current()
-    design.revision = previous.revision + 1
-    _DATA_DIR.mkdir(parents=True, exist_ok=True)
-    temporary = _CURRENT_PATH.with_suffix(".tmp")
-    temporary.write_text(design.model_dump_json(indent=2), encoding="utf-8")
-    temporary.replace(_CURRENT_PATH)
+def save_current(design: AgentDesign, expected_revision: int | None = None) -> None:
+    with _STATE_LOCK:
+        previous = load_current()
+        if expected_revision is not None and expected_revision != previous.revision:
+            raise RevisionConflictError(
+                current_revision=previous.revision,
+                expected_revision=expected_revision,
+            )
+        if design.expected_revision is not None and design.expected_revision != previous.revision:
+            raise RevisionConflictError(
+                current_revision=previous.revision,
+                expected_revision=design.expected_revision,
+            )
+        design.expected_revision = None
+        design.revision = previous.revision + 1
+        _DATA_DIR.mkdir(parents=True, exist_ok=True)
+        temporary = _CURRENT_PATH.with_suffix(f".{uuid.uuid4().hex}.tmp")
+        temporary.write_text(design.model_dump_json(indent=2), encoding="utf-8")
+        temporary.replace(_CURRENT_PATH)
 
 
 def load_current() -> AgentDesign:
@@ -231,8 +258,8 @@ def _asset_manifest(parts: dict[str, BoxPart]) -> list[dict]:
         ("cpu", "cpu_heatsink", "Thermalright AXP90-X53 / 92 mm cooler", "/models/cpu.glb", "blender-parametric", "parametric_reconstruction", [0.7071068, 0, 0, 0.7071068]),
         ("gpu", "gpu_heatsink", "Palit GeForce RTX 4060 Ti Dual OC 8GB", "/models/gpu.glb", "manufacturer-external-3d+parametric", "manufacturer_external_3d", [0, 0, 1, 0]),
         ("psu", "psu_unit", "SFX-L PSU", "/models/psu.glb", "blender-parametric", "parametric_reconstruction", [0.7071068, 0, 0, 0.7071068]),
-        ("noctua-nf-a12x15", "top_fan_1", "Noctua NF-A12x15 PWM top fan", "/models/noctua-nf-a12x15.glb", "manufacturer-step-cad", "manufacturer_cad", [0, 0, 0, 1]),
-        ("noctua-nf-a9x14", "bottom_fan_1", "Noctua NF-A9x14 PWM bottom fan", "/models/noctua-nf-a9x14.glb", "manufacturer-step-cad", "manufacturer_cad", [0, 0, 0, 1]),
+        ("noctua-nf-a12x15", "top_fan_1", "Noctua NF-A12x15 PWM top fan", "/models/noctua-nf-a12x15.glb", "manufacturer-step-cad", "manufacturer_cad", [0.7071068, 0, 0, 0.7071068]),
+        ("noctua-nf-a9x14", "bottom_fan_1", "Noctua NF-A9x14 PWM bottom fan", "/models/noctua-nf-a9x14.glb", "manufacturer-step-cad", "manufacturer_cad", [0.7071068, 0, 0, 0.7071068]),
     )
     provenance = {
         "s300-pro": {"source_model": "Shiny Snake S300 Pro", "source_url": "https://www.shinysnake.com/", "dimensions_mm": [310, 134, 205], "fidelity_note": "parametric reconstruction constrained to official dimensions"},

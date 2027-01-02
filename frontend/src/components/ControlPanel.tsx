@@ -26,7 +26,7 @@ export function ControlPanel({ config, onChange }: Props) {
     </Section>
     <Section title="Component layout" icon={<Layers3 size={15} />}>
       <Position title="CPU cooler" value={config.hardware.cpu_position_mm} onChange={(axis, value) => setPosition('cpu_position_mm', axis, value)} max={{ x: 210, y: 79, z: 110 }} />
-      <Position title="GPU riser card" value={config.hardware.gpu_position_mm} onChange={(axis, value) => setPosition('gpu_position_mm', axis, value)} max={{ x: 6, y: 82, z: 80 }} />
+      <Position title="GPU riser card" value={config.hardware.gpu_position_mm} onChange={(axis, value) => setPosition('gpu_position_mm', axis, value)} max={{ x: 65, y: 82, z: 80 }} />
       <Position title="SFX PSU" value={config.hardware.psu_position_mm} onChange={(axis, value) => setPosition('psu_position_mm', axis, value)} max={{ x: 180, y: 69, z: 105 }} />
     </Section>
     <Section title="Thermal loads" icon={<Thermometer size={15} />}>

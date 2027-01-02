@@ -41,8 +41,8 @@ function Scene({ config, result, mode, clip }: Props) {
     {!useImportedAssets && <ChassisModel length={l} width={w} height={h} plane={plane} />}
     {useImportedAssets && <Suspense fallback={null}>
       {/* glTF is Y-up. Rotate the exported S300 Pro into the shared
-          x=length, y=depth, z=height case frame, matching every fitted part. */}
-      <GltfAsset url="/models/s300-pro.glb" position={[0, 0, 0]} fitSize={[l, w, h]} rotation={[Math.PI / 2, 0, 0]} plane={plane} />
+          x=length, y=depth, z=height case frame, centered at [l/2, w/2, h/2]. */}
+      <GltfAsset url="/models/s300-pro.glb" position={[l / 2, w / 2, h / 2]} fitSize={[l, w, h]} rotation={[Math.PI / 2, 0, 0]} plane={plane} />
     </Suspense>}
     {/* The shared envelope stays visible while the perforated chassis asset is
         inspected. It makes the exact CAD coordinate frame obvious through the
@@ -69,9 +69,10 @@ function Scene({ config, result, mode, clip }: Props) {
     {useImportedAssets && <Suspense fallback={null}>
       <GltfAsset url="/models/psu.glb" position={centerOf(psu, [psuSize[0], psuSize[2], psuSize[1]])} fitSize={[psuSize[0], psuSize[2], psuSize[1]]} rotation={[Math.PI / 2, 0, 0]} plane={plane} />
     </Suspense>}
+    <A4MidplaneAndRiser length={l} width={w} height={h} plane={plane} />
     <Suspense fallback={null}><PanelFans length={l} width={w} height={h} plane={plane} /></Suspense>
     <RearInterface config={config} length={l} plane={plane} />
-    {mode === 'cfd' && result?.streamlines.lines.map((line, index) => <Line key={index} points={line.map(([x, y, z]) => [x, y, z] as Vec3)} color={temperatureColor(line[line.length - 1]?.[3] ?? 30, result.streamlines.temperature_range_c)} lineWidth={0.7} transparent opacity={0.7} />)}
+    {mode === 'cfd' && result?.streamlines.lines.map((line, index) => <Line key={index} points={line.map(([x, y, z]) => [x, y, z] as Vec3)} vertexColors={line.map(([, , , t]) => temperatureColor(t ?? 30, result.streamlines.temperature_range_c))} lineWidth={0.9} transparent opacity={0.78} />)}
     {mode === 'cfd' && result?.streamlines.isosurfaces.map((surface, index) => <Line key={`iso-${index}`} points={surface.vertices.map(([x, y, z]) => [x, y, z] as Vec3)} color={temperatureColor(surface.level_c, result.streamlines.temperature_range_c)} lineWidth={1.2} transparent opacity={0.45} />)}
     {mode === 'layout' && <Text position={[origin(cpu)[0] + .0375, origin(cpu)[1] + .0375, origin(cpu)[2] + .061]} fontSize={.012} color="#b9e9ff">CPU {config.thermal.cpu_watts}W</Text>}
   </group>
@@ -85,9 +86,10 @@ type GltfAssetProps = {
   scale?: number
   fitSize?: Vec3
   rotation?: Vec3
+  uniformScale?: boolean
 }
 
-function GltfAsset({ url, position, plane, scale = 1, fitSize, rotation = [0, 0, 0] }: GltfAssetProps) {
+function GltfAsset({ url, position, plane, scale = 1, fitSize, rotation = [0, 0, 0], uniformScale = false }: GltfAssetProps) {
   const { scene } = useGLTF(url)
   const asset = useMemo(() => {
     const root = new THREE.Group()
@@ -104,13 +106,21 @@ function GltfAsset({ url, position, plane, scale = 1, fitSize, rotation = [0, 0,
       // Assets are authored in local x/y/z and then rotated into the A4
       // sandwich case. For the quarter-turn used here, local y maps to world
       // z and local z maps to world y. Scale in local axes so the final world
-      // envelope exactly matches the CFD manifest.
+      // envelope matches the CFD manifest; manufacturer CAD assets use
+      // uniformScale so mounting hole spacing is never distorted.
       const local = new THREE.Box3().setFromObject(clone).getSize(new THREE.Vector3())
       const quarterTurnX = Math.abs(Math.abs(rotation[0]) - Math.PI / 2) < 1e-4 && Math.abs(rotation[1]) < 1e-4 && (Math.abs(rotation[2]) < 1e-4 || Math.abs(Math.abs(rotation[2]) - Math.PI) < 1e-4)
-      const targetScale = quarterTurnX
-        ? new THREE.Vector3(fitSize[0] / Math.max(local.x, 1e-6), fitSize[2] / Math.max(local.y, 1e-6), fitSize[1] / Math.max(local.z, 1e-6))
-        : new THREE.Vector3(fitSize[0] / Math.max(local.x, 1e-6), fitSize[1] / Math.max(local.y, 1e-6), fitSize[2] / Math.max(local.z, 1e-6))
-      root.scale.multiply(targetScale)
+      if (uniformScale) {
+        const rotX = Math.max(local.x, 1e-6)
+        const rotY = Math.max(quarterTurnX ? local.z : local.y, 1e-6)
+        const isoScale = Math.min(fitSize[0] / rotX, fitSize[1] / rotY)
+        root.scale.multiplyScalar(isoScale)
+      } else {
+        const targetScale = quarterTurnX
+          ? new THREE.Vector3(fitSize[0] / Math.max(local.x, 1e-6), fitSize[2] / Math.max(local.y, 1e-6), fitSize[1] / Math.max(local.z, 1e-6))
+          : new THREE.Vector3(fitSize[0] / Math.max(local.x, 1e-6), fitSize[1] / Math.max(local.y, 1e-6), fitSize[2] / Math.max(local.z, 1e-6))
+        root.scale.multiply(targetScale)
+      }
       root.updateMatrixWorld(true)
       const fitted = new THREE.Box3().setFromObject(root)
       const center = fitted.getCenter(new THREE.Vector3())
@@ -146,8 +156,54 @@ function GltfAsset({ url, position, plane, scale = 1, fitSize, rotation = [0, 0,
       mesh.material = hasMaterialArray ? clonedMaterials : clonedMaterials[0]
     })
     return root
-  }, [scene, url, scale, fitSize?.join(','), rotation.join(','), plane.constant])
+  }, [scene, url, scale, fitSize?.join(','), rotation.join(','), uniformScale, plane.constant])
   return <group position={position}><primitive object={asset} /></group>
+}
+
+function A4MidplaneAndRiser({ length, width, height, plane }: { length: number; width: number; height: number; plane: THREE.Plane }) {
+  // Matches GeometryBuilder's a4_midplane and pcie_riser coordinates in metres.
+  const midplaneLength = Math.max(0.01, length - 0.01)
+  const midplaneThickness = 0.002
+  const midplaneZ0 = 0.0175
+  const midplaneHeight = Math.max(0.01, height - 0.035)
+  const midplaneY = width * 0.49 + midplaneThickness / 2
+  const midplaneZ = midplaneZ0 + midplaneHeight / 2
+
+  const bottomFanSize = Math.min(0.092, width - 0.01, length - 0.02)
+  const bottomFanX = (length - bottomFanSize) / 2
+  const riserX = Math.min(bottomFanX + bottomFanSize + 0.005, length - 0.015)
+  const riserLength = Math.min(0.089, Math.max(0.01, length - 0.015 - riserX))
+  const riserY = 0.011
+  const riserDepth = Math.min(0.061, Math.max(0.004, width - 0.016))
+  const riserZ = 0.008
+  const riserHeight = 0.008
+  const riserCenter: Vec3 = [riserX + riserLength / 2, riserY + riserDepth / 2, riserZ + riserHeight / 2]
+
+  return <group>
+    {/* A4 midplane spine separating motherboard/PSU bay from the GPU bay */}
+    <mesh position={[length / 2, midplaneY, midplaneZ]}>
+      <boxGeometry args={[midplaneLength, midplaneThickness, midplaneHeight]} />
+      <meshStandardMaterial color="#6d8ba3" transparent opacity={0.32} metalness={0.58} roughness={0.34} clippingPlanes={[plane]} />
+    </mesh>
+    <mesh position={[length / 2, midplaneY, midplaneZ]}>
+      <boxGeometry args={[midplaneLength, midplaneThickness, midplaneHeight]} />
+      <meshBasicMaterial color="#9cc2de" wireframe transparent opacity={0.22} />
+    </mesh>
+    {/* PCIe x16 riser cable routed cleanly under the lower edge of the A4 midplane */}
+    <mesh position={riserCenter}>
+      <boxGeometry args={[riserLength, riserDepth, riserHeight * 0.45]} />
+      <meshStandardMaterial color="#3c2f63" metalness={0.35} roughness={0.48} clippingPlanes={[plane]} />
+    </mesh>
+    {/* Motherboard-side and GPU-side PCIe x16 edge connector bars */}
+    <mesh position={[riserCenter[0], riserY + 0.003, riserCenter[2]]}>
+      <boxGeometry args={[riserLength, 0.006, riserHeight]} />
+      <meshStandardMaterial color="#b28cff" metalness={0.62} roughness={0.3} clippingPlanes={[plane]} />
+    </mesh>
+    <mesh position={[riserCenter[0], riserY + riserDepth - 0.003, riserCenter[2]]}>
+      <boxGeometry args={[riserLength, 0.006, riserHeight]} />
+      <meshStandardMaterial color="#b28cff" metalness={0.62} roughness={0.3} clippingPlanes={[plane]} />
+    </mesh>
+  </group>
 }
 
 function ChassisModel({ length, width, height, plane }: { length: number; width: number; height: number; plane: THREE.Plane }) {
@@ -214,12 +270,16 @@ function PanelFans({ length, width, height, plane }: { length: number; width: nu
   const topFanSize = Math.min(.12, width - .01, (length - .02) / 2)
   const topX0 = Math.max(.005, (length - 2 * topFanSize - .01) / 2)
   const bottomFanSize = Math.min(.092, width - .01, length - .02)
-  const positions: Vec3[] = [[topX0 + topFanSize / 2, width / 2, height - .008], [topX0 + topFanSize + .01 + topFanSize / 2, width / 2, height - .008], [length / 2, width / 2, .008]]
+  const positions: Vec3[] = [
+    [topX0 + topFanSize / 2, width / 2, height - .0085],
+    [topX0 + topFanSize + .01 + topFanSize / 2, width / 2, height - .0085],
+    [length / 2, width / 2, .009],
+  ]
   return <>{positions.map((position, index) => {
     const size = index < 2 ? topFanSize : bottomFanSize
     const url = index < 2 ? '/models/noctua-nf-a12x15.glb' : '/models/noctua-nf-a9x14.glb'
     const targetThickness = index < 2 ? .015 : .014
-    return <GltfAsset key={index} url={url} position={position} fitSize={[size, size, targetThickness]} plane={plane} />
+    return <GltfAsset key={index} url={url} position={position} fitSize={[size, size, targetThickness]} rotation={[Math.PI / 2, 0, 0]} uniformScale plane={plane} />
   })}</>
 }
 

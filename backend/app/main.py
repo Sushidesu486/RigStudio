@@ -8,15 +8,16 @@ import shutil
 from typing import Annotated
 import uuid
 
-from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Response
+from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException, Response
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from cfd_engine.assembly_validation import collision_kernel_status, validate_manifest
 from cfd_engine.geometry_builder import GeometryBuilder
 from cfd_engine.runner import SimulationRunner, is_demo_mode, openfoam_cpuset, openfoam_memory_limit
 from cfd_engine.schemas import SimulationRequest, SimulationResult, TaskAccepted, TaskStatus
 
-from .agent_snapshot import AgentDesign, build_snapshot, load_current, render_svg, save_current
+from .agent_snapshot import AgentDesign, RevisionConflictError, build_snapshot, load_current, render_svg, save_current
 from .auth import Principal, auth_mode, require_write_auth
 from .task_store import store
 from .tasks import execute_simulation, run_simulation
@@ -28,6 +29,7 @@ app.add_middleware(
     allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["ETag"],
 )
 # Keep at most one local OpenFOAM simulation running concurrently to protect
 # 62 GiB / 0-swap hosts from overlapping memory spikes.
@@ -66,6 +68,72 @@ def recover_incomplete_tasks() -> None:
             store.update(task_id, status="failed", stage="queue", progress=100, message="Recovery failed", error=str(exc))
 
 
+def _git_commit() -> str | None:
+    env_commit = os.getenv("RIGSTUDIO_GIT_COMMIT", "").strip()
+    if env_commit:
+        return env_commit[:12]
+    try:
+        dot_git = Path(__file__).resolve().parents[2] / ".git"
+        if dot_git.is_file():
+            marker = dot_git.read_text(encoding="utf-8").strip()
+            if not marker.startswith("gitdir:"):
+                return None
+            git_dir = (dot_git.parent / marker.split(":", 1)[1].strip()).resolve()
+        elif dot_git.is_dir():
+            git_dir = dot_git
+        else:
+            return None
+
+        head = (git_dir / "HEAD").read_text(encoding="utf-8").strip()
+        if not head:
+            return None
+        if head.startswith("ref:"):
+            ref_name = head.split(":", 1)[1].strip()
+            search_dirs = [git_dir]
+            commondir_file = git_dir / "commondir"
+            if commondir_file.is_file():
+                common_dir = (git_dir / commondir_file.read_text(encoding="utf-8").strip()).resolve()
+                search_dirs.append(common_dir)
+            for base_dir in search_dirs:
+                ref_path = base_dir / ref_name
+                if ref_path.is_file():
+                    sha = ref_path.read_text(encoding="utf-8").strip()
+                    return sha[:7] if sha else None
+            for base_dir in search_dirs:
+                packed_refs = base_dir / "packed-refs"
+                if packed_refs.is_file():
+                    for line in packed_refs.read_text(encoding="utf-8").splitlines():
+                        line = line.strip()
+                        if not line or line.startswith(("#", "^")):
+                            continue
+                        parts = line.split(" ", 1)
+                        if len(parts) == 2 and parts[1].strip() == ref_name:
+                            return parts[0][:7]
+            return None
+        return head[:7]
+    except Exception:
+        return None
+
+
+def _parse_if_match(if_match: str | None) -> int | None:
+    if if_match is None:
+        return None
+    raw = if_match.strip()
+    if not raw or raw == "*":
+        return None
+    if raw.startswith(("W/", "w/")):
+        raw = raw[2:].strip()
+    if len(raw) >= 2 and raw[0] == '"' and raw[-1] == '"':
+        raw = raw[1:-1].strip()
+    try:
+        value = int(raw)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=f"Invalid If-Match revision header: {if_match!r}") from exc
+    if value < 0:
+        raise HTTPException(status_code=400, detail=f"Invalid If-Match revision header: {if_match!r}")
+    return value
+
+
 @app.get("/api/health")
 def health() -> dict:
     kernel = collision_kernel_status()
@@ -86,6 +154,7 @@ def health() -> dict:
         "openfoam_cpuset": openfoam_cpuset() or None,
         "max_concurrent_solves": 1,
         "auth_mode": auth_mode(),
+        "git_commit": _git_commit(),
     }
 
 
@@ -104,6 +173,7 @@ def agent_capabilities() -> dict:
         "coordinate_system": {"units": "mm", "origin": "case lower-front-left", "axes": {"x": "length", "y": "depth", "z": "height"}},
         "auth": {"mode": auth_mode(), "issuer": "https://auth.shouss.top", "write_endpoints": ["PUT /api/agent/current", "POST /api/simulations"]},
         "endpoints": {
+            "health": {"method": "GET", "path": "/api/health"},
             "current_context": {"method": "GET", "path": "/api/agent/current"},
             "sync_current": {"method": "PUT", "path": "/api/agent/current"},
             "current_render": {"method": "GET", "path": "/api/agent/current/render.svg", "media_type": "image/svg+xml"},
@@ -111,15 +181,20 @@ def agent_capabilities() -> dict:
             "preview_render": {"method": "POST", "path": "/api/agent/render.svg", "media_type": "image/svg+xml"},
             "assembly_check": {"method": "POST", "path": "/api/agent/assembly", "media_type": "application/json"},
             "current_assembly": {"method": "GET", "path": "/api/agent/current/assembly", "media_type": "application/json"},
+            "simulations": {"method": "POST", "path": "/api/simulations"},
+            "task_status": {"method": "GET", "path": "/api/tasks/{task_id}"},
+            "task_results": {"method": "GET", "path": "/api/tasks/{task_id}/results"},
         },
         "units": {"design_length": "mm", "field_length": "m", "temperature": "C", "power": "W", "speed": "m/s", "angle": "deg"},
     }
 
 
 @app.get("/api/agent/current")
-def agent_current() -> dict:
+def agent_current(response: Response) -> dict:
     try:
-        return build_snapshot(load_current(), "current", "/api/agent/current/render.svg").model_dump(mode="json")
+        snapshot = build_snapshot(load_current(), "current", "/api/agent/current/render.svg")
+        response.headers["ETag"] = f'"{snapshot.revision}"'
+        return snapshot.model_dump(mode="json")
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail={"message": str(exc), "stage": "assembly_kernel_unavailable"}) from exc
 
@@ -131,11 +206,34 @@ _SIMULATE_AUTH = Depends(require_write_auth("rigstudio:simulate"))
 @app.put("/api/agent/current")
 def agent_update_current(
     design: AgentDesign,
+    response: Response,
     _principal: Annotated[Principal, _WRITE_AUTH],
-) -> dict:
-    save_current(design)
+    if_match: Annotated[str | None, Header(alias="If-Match")] = None,
+):
+    expected_from_header = _parse_if_match(if_match)
     try:
-        return build_snapshot(design, "current", "/api/agent/current/render.svg").model_dump(mode="json")
+        save_current(design, expected_revision=expected_from_header)
+    except RevisionConflictError as exc:
+        try:
+            current_snapshot = build_snapshot(
+                load_current(), "current", "/api/agent/current/render.svg"
+            ).model_dump(mode="json")
+        except RuntimeError:
+            current_snapshot = None
+        return JSONResponse(
+            status_code=409,
+            content={
+                "message": str(exc),
+                "current_revision": exc.current_revision,
+                "expected_revision": exc.expected_revision,
+                "current": current_snapshot,
+            },
+            headers={"ETag": f'"{exc.current_revision}"'},
+        )
+    try:
+        snapshot = build_snapshot(design, "current", "/api/agent/current/render.svg")
+        response.headers["ETag"] = f'"{snapshot.revision}"'
+        return snapshot.model_dump(mode="json")
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail={"message": str(exc), "stage": "assembly_kernel_unavailable"}) from exc
 

@@ -81,15 +81,30 @@ class GeometryBuilder:
         bottom_fan_size = min(92.0, self.w - 10.0, self.l - 20.0)
         bottom_fan_x = (self.l - bottom_fan_size) / 2.0
         bottom_fan_y = (self.w - bottom_fan_size) / 2.0
+        # The A4 midplane spine separates the motherboard/PSU lane from the GPU
+        # lane while stopping clear of the bottom 92x14 mm fan (z <= 16 mm) and
+        # top dual 120x15 mm fans (z >= H - 16 mm), leaving 1.5 mm clearance at
+        # both ends plus a clean bottom pass-through channel for the PCIe riser.
+        midplane_z0 = 17.5
+        midplane_height = max(10.0, self.h - 35.0)
+        # Physical S300 Pro PCIe x16 riser (~89 mm connector span) routes under
+        # the lower edge of the A4 midplane spine behind the bottom 92 mm fan,
+        # bridging motherboard_tray (y=10) to gpu_heatsink (y=70) cleanly.
+        riser_x = min(bottom_fan_x + bottom_fan_size + 5.0, self.l - 15.0)
+        riser_length = min(89.0, max(10.0, self.l - 15.0 - riser_x))
+        riser_y = 11.0
+        riser_depth = min(61.0, max(4.0, self.w - 16.0))
         parts = [
             BoxPart("chassis_shell", (0, 0, 0), (self.l, self.w, self.h), "wall"),
-            BoxPart("side_panel_left", (0, 0, 0), (1.5, self.w, self.h), "porousBafflePressure", c.side_panel_open_area),
-            BoxPart("side_panel_right", (self.l - 1.5, 0, 0), (1.5, self.w, self.h), "porousBafflePressure", c.side_panel_open_area),
+            # Ventilated S300 Pro side panels sit on the Y=0 (motherboard) and
+            # Y=W-1.5 (GPU) faces, spanning the full chassis length and height.
+            BoxPart("side_panel_left", (0, 0, 0), (self.l, 1.5, self.h), "porousBafflePressure", c.side_panel_open_area),
+            BoxPart("side_panel_right", (0, self.w - 1.5, 0), (self.l, 1.5, self.h), "porousBafflePressure", c.side_panel_open_area),
             # The S300 Pro separates the vertical motherboard and GPU lanes.
             # Keep the divider in the physical middle of the 134 mm depth.
-            BoxPart("a4_midplane", (5, self.w * 0.49, 5), (self.l - 10, 2.0, self.h - 10), "partition"),
+            BoxPart("a4_midplane", (5, self.w * 0.49, midplane_z0), (self.l - 10, 2.0, midplane_height), "partition"),
             BoxPart("motherboard_tray", (132, 8, 18), (170, 2.0, 170), "wall"),
-            BoxPart("pcie_riser", (3, 64, 74), (304, 2.0, 8), "wall"),
+            BoxPart("pcie_riser", (riser_x, riser_y, 8.0), (riser_length, riser_depth, 8.0), "wall"),
             BoxPart("cpu_heatsink", cpu, cpu_size, "darcyForchheimer"),
             BoxPart("cpu_heat_source", (cpu[0] + min(7.0, cpu_size[0] / 3), cpu[1] + min(7.0, cpu_size[1] / 3), cpu[2] + min(4.0, cpu_size[2] / 3)), cpu_inner, "semiImplicitSource"),
             BoxPart("gpu_heatsink", gpu, gpu_size, "darcyForchheimer"),

@@ -11,6 +11,8 @@ from typing import Any
 from .geometry_builder import GeometryBuilder
 from .schemas import IsoSurfacePayload, SimulationRequest, SimulationResult, SimulationSummary, StreamlinePayload
 
+_AIR_CP_J_PER_KG_K = 1004.4
+
 
 class PostProcessor:
     def __init__(self, request: SimulationRequest):
@@ -27,6 +29,7 @@ class PostProcessor:
         return result
 
     def _read_openfoam(self, case: Path, solver: str) -> SimulationResult:
+        import numpy as np  # type: ignore
         import pyvista as pv  # type: ignore
 
         control_dict = case / "system" / "controlDict"
@@ -41,8 +44,15 @@ class PostProcessor:
         mesh = reader.read()["internalMesh"]
         if "T" not in mesh.array_names or "U" not in mesh.array_names:
             raise RuntimeError(f"OpenFOAM mesh in {case} is missing required T or U fields (found: {mesh.array_names})")
-        cell_temperatures = mesh["T"] - 273.15
-        cell_velocities = mesh["U"]
+        cell_temperatures = np.asarray(mesh["T"], dtype=float) - 273.15
+        cell_velocities = np.asarray(mesh["U"], dtype=float)
+        if not np.all(np.isfinite(cell_temperatures)) or not np.all(np.isfinite(cell_velocities)):
+            raise RuntimeError(f"OpenFOAM solution in {case} contains non-finite T or U values")
+        t_min_c = float(cell_temperatures.min())
+        if t_min_c < self.request.thermal.ambient_c - 5.0:
+            raise RuntimeError(
+                f"OpenFOAM temperature field in {case} is non-physical (T_min={t_min_c:.2f} C < ambient {self.request.thermal.ambient_c:.2f} C - 5 C)"
+            )
         field = mesh.cell_data_to_point_data()
         temperatures = field["T"] - 273.15
         summary = SimulationSummary(
@@ -55,7 +65,7 @@ class PostProcessor:
             solver=solver,
             result_kind="openfoam_real",
             case_dir=str(case),
-            **_run_metadata(case),
+            **_run_metadata(case, self.request),
         )
         return SimulationResult(summary=summary, streamlines=_streamlines_from_mesh(field, temperatures))
 
@@ -74,7 +84,7 @@ class PostProcessor:
             solver=solver,
             result_kind="synthetic_demo",
             case_dir=str(case),
-            **_run_metadata(case),
+            **_run_metadata(case, self.request),
         )
         return SimulationResult(summary=summary, streamlines=_synthetic_streamlines(self.request, summary))
 
@@ -108,7 +118,7 @@ def _synthetic_streamlines(request: SimulationRequest, summary: SimulationSummar
     )
 
 
-def _run_metadata(case: Path) -> dict[str, Any]:
+def _run_metadata(case: Path, request: SimulationRequest | None = None) -> dict[str, Any]:
     metadata: dict[str, Any] = {}
     config_path = case / "run_config.json"
     if config_path.exists():
@@ -116,25 +126,128 @@ def _run_metadata(case: Path) -> dict[str, Any]:
             config = json.loads(config_path.read_text(encoding="utf-8"))
             if config.get("mesh_mode"):
                 metadata["mesh_mode"] = str(config["mesh_mode"])
-        except (OSError, json.JSONDecodeError):
+            if config.get("mpi_ranks") is not None:
+                metadata["mpi_ranks"] = int(config["mpi_ranks"])
+        except (OSError, json.JSONDecodeError, ValueError, TypeError):
             pass
-    metadata.update(_solver_metadata(case))
+    metadata.update(_solver_metadata(case, request))
     return metadata
 
 
-def _solver_metadata(case: Path) -> dict[str, Any]:
+def _read_postprocessing_scalar(case: Path, prefix: str) -> dict[str, float]:
+    """Read the latest scalar value for each postProcessing/<prefix><patch>/*/surfaceFieldValue.dat."""
+    results: dict[str, float] = {}
+    post_dir = case / "postProcessing"
+    if not post_dir.is_dir():
+        return results
+    for fn_dir in sorted(post_dir.iterdir()):
+        if not fn_dir.is_dir() or not fn_dir.name.startswith(prefix):
+            continue
+        patch_name = fn_dir.name[len(prefix):]
+        candidates: list[tuple[float, Path]] = []
+        for time_dir in fn_dir.iterdir():
+            dat = time_dir / "surfaceFieldValue.dat"
+            if not dat.is_file():
+                continue
+            try:
+                t_val = float(time_dir.name)
+            except ValueError:
+                t_val = -1.0
+            candidates.append((t_val, dat))
+        if not candidates:
+            continue
+        _, latest_dat = max(candidates, key=lambda item: item[0])
+        try:
+            lines = [
+                line.strip()
+                for line in latest_dat.read_text(encoding="utf-8", errors="replace").splitlines()
+                if line.strip() and not line.strip().startswith("#")
+            ]
+        except OSError:
+            continue
+        if not lines:
+            continue
+        parts = lines[-1].split()
+        if len(parts) >= 2:
+            try:
+                val = float(parts[1])
+                if math.isfinite(val):
+                    results[patch_name] = val
+            except ValueError:
+                continue
+    return results
+
+
+def _parse_balance_errors(case: Path, solver_log: str, request: SimulationRequest | None) -> tuple[float | None, float | None]:
+    """Compute mass_balance_err and energy_balance_err from postProcessing files or solver.log."""
+    mass_fluxes = _read_postprocessing_scalar(case, "massFlux_")
+    enthalpy_fluxes = _read_postprocessing_scalar(case, "enthalpyFlux_")
+
+    if not mass_fluxes and solver_log:
+        for match in re.finditer(r"sum\(([^)]+)\)\s+of\s+phi\s*=\s*([+-]?[0-9.eE+-]+)", solver_log):
+            try:
+                val = float(match.group(2))
+                if math.isfinite(val):
+                    mass_fluxes[match.group(1).strip()] = val
+            except ValueError:
+                continue
+
+    if not enthalpy_fluxes and solver_log:
+        for match in re.finditer(r"weightedSum\(([^)]+)\)\s+of\s+h\s*=\s*([+-]?[0-9.eE+-]+)", solver_log):
+            try:
+                val = float(match.group(2))
+                if math.isfinite(val):
+                    enthalpy_fluxes[match.group(1).strip()] = val
+            except ValueError:
+                continue
+
+    mass_err: float | None = None
+    net_mass = 0.0
+    if mass_fluxes:
+        net_mass = sum(mass_fluxes.values())
+        inflow = sum(abs(v) for v in mass_fluxes.values() if v < 0.0)
+        outflow = sum(abs(v) for v in mass_fluxes.values() if v > 0.0)
+        throughflow = max(inflow, outflow, 0.5 * sum(abs(v) for v in mass_fluxes.values()))
+        if throughflow > 1e-12:
+            mass_err = round(abs(net_mass) / throughflow, 6)
+
+    energy_err: float | None = None
+    if enthalpy_fluxes and request is not None:
+        heat_in = request.thermal.cpu_watts + request.thermal.gpu_watts + request.thermal.psu_watts
+        if heat_in > 1e-9:
+            net_enthalpy = sum(enthalpy_fluxes.values())
+            t_amb_k = request.thermal.ambient_c + 273.15
+            net_heat_out = net_enthalpy - _AIR_CP_J_PER_KG_K * t_amb_k * net_mass
+            energy_err = round(abs(net_heat_out - heat_in) / heat_in, 6)
+
+    return mass_err, energy_err
+
+
+def _solver_metadata(case: Path, request: SimulationRequest | None = None) -> dict[str, Any]:
     """Read lightweight run metadata without making the result depend on log format."""
     log_path = case / "solver.log"
-    if not log_path.exists():
-        return {}
-    text = log_path.read_text(encoding="utf-8", errors="replace")
+    text = log_path.read_text(encoding="utf-8", errors="replace") if log_path.exists() else ""
     cell_match = re.findall(r"\bn?cells:\s*(\d+)", text, flags=re.IGNORECASE)
+    if not cell_match:
+        for fallback_log in ("checkMesh.log", "blockMesh.log"):
+            fb_path = case / fallback_log
+            if fb_path.exists():
+                fb_text = fb_path.read_text(encoding="utf-8", errors="replace")
+                cell_match = re.findall(r"\bn?cells:\s*(\d+)", fb_text, flags=re.IGNORECASE)
+                if cell_match:
+                    break
     iteration_match = re.findall(r"\bTime\s*=\s*(\d+)", text)
-    return {
-        "mesh_cells": int(cell_match[-1]) if cell_match else None,
-        "iterations": int(iteration_match[-1]) if iteration_match else None,
-        "converged": "SIMPLE solution converged" in text,
+    mass_err, energy_err = _parse_balance_errors(case, text, request)
+    metadata: dict[str, Any] = {
+        "mass_balance_err": mass_err,
+        "energy_balance_err": energy_err,
     }
+    if text or cell_match:
+        metadata["mesh_cells"] = int(cell_match[-1]) if cell_match else None
+    if text:
+        metadata["iterations"] = int(iteration_match[-1]) if iteration_match else None
+        metadata["converged"] = "SIMPLE solution converged" in text
+    return metadata
 
 
 def _synthetic_isosurfaces(request: SimulationRequest, minimum: float, maximum: float) -> list[IsoSurfacePayload]:
@@ -159,28 +272,82 @@ def _streamlines_from_mesh(mesh: Any, temperatures: Any) -> StreamlinePayload:
     try:
         bounds = mesh.bounds
         radius = max(min(bounds[1] - bounds[0], bounds[3] - bounds[2], bounds[5] - bounds[4]) * 0.35, 1e-4)
-        stream = mesh.streamlines(vectors="U", source_center=mesh.center, source_radius=radius, n_points=150, max_time=max(bounds[1::2]) * 2, integration_direction="both")
+        stream = mesh.streamlines(
+            vectors="U",
+            source_center=mesh.center,
+            source_radius=radius,
+            n_points=150,
+            max_time=max(bounds[1::2]) * 2,
+            integration_direction="both",
+        )
         if stream.n_points:
-            lines = _polydata_lines(stream, values)
+            lines = _polydata_lines(stream, values, mesh=mesh)
             if lines:
-                return StreamlinePayload(lines=lines, temperature_range_c=temperature_range, isosurfaces=_mesh_isosurfaces(mesh, temperature_range))
+                return StreamlinePayload(
+                    lines=lines,
+                    temperature_range_c=temperature_range,
+                    isosurfaces=_mesh_isosurfaces(mesh, temperature_range),
+                )
     except Exception:
         pass
-    return StreamlinePayload(lines=_fallback_mesh_lines(mesh, values), temperature_range_c=temperature_range, isosurfaces=_mesh_isosurfaces(mesh, temperature_range))
+    return StreamlinePayload(
+        lines=_fallback_mesh_lines(mesh, values),
+        temperature_range_c=temperature_range,
+        isosurfaces=_mesh_isosurfaces(mesh, temperature_range),
+    )
 
 
-def _polydata_lines(stream: Any, values: list[float]) -> list[list[list[float]]]:
-    encoded = stream.lines.tolist()
-    stream_temps: list[float] | None = None
+def _extract_stream_temperatures_c(stream: Any) -> list[float] | None:
+    """Extract per-vertex Celsius temperatures from streamline polydata if present."""
+    raw: Any = None
     try:
-        if "T" in stream.array_names:
-            stream_temps = [float(v) - 273.15 for v in stream["T"]]
+        point_data = getattr(stream, "point_data", None)
+        if point_data is not None and "T" in point_data:
+            raw = point_data["T"]
+        elif hasattr(stream, "array_names") and "T" in stream.array_names:
+            raw = stream["T"]
     except Exception:
-        stream_temps = None
+        return None
+    if raw is None:
+        return None
+    try:
+        return [float(v) - 273.15 for v in raw]
+    except Exception:
+        return None
+
+
+def _sample_point_temperature(point: Any, mesh: Any, values: list[float], fallback_idx: int) -> float:
+    """Sample local temperature at a 3D point using the closest mesh vertex when available."""
+    if mesh is not None and hasattr(mesh, "find_closest_point"):
+        try:
+            closest = int(mesh.find_closest_point((float(point[0]), float(point[1]), float(point[2]))))
+            if 0 <= closest < len(values):
+                return float(values[closest])
+        except Exception:
+            pass
+    if mesh is not None and hasattr(mesh, "points") and len(mesh.points) == len(values) and len(values) > 0:
+        px, py, pz = float(point[0]), float(point[1]), float(point[2])
+        best_idx = 0
+        best_d2 = float("inf")
+        for idx, mp in enumerate(mesh.points):
+            dx = float(mp[0]) - px
+            dy = float(mp[1]) - py
+            dz = float(mp[2]) - pz
+            d2 = dx * dx + dy * dy + dz * dz
+            if d2 < best_d2:
+                best_d2 = d2
+                best_idx = idx
+        return float(values[best_idx])
+    return float(values[fallback_idx % len(values)])
+
+
+def _polydata_lines(stream: Any, values: list[float], mesh: Any = None) -> list[list[list[float]]]:
+    encoded = stream.lines.tolist() if hasattr(stream.lines, "tolist") else list(stream.lines)
+    stream_temps = _extract_stream_temperatures_c(stream)
     lines: list[list[list[float]]] = []
     cursor = 0
     while cursor < len(encoded):
-        count = encoded[cursor]
+        count = int(encoded[cursor])
         cursor += 1
         indices = encoded[cursor:cursor + count]
         cursor += count
@@ -188,8 +355,13 @@ def _polydata_lines(stream: Any, values: list[float]) -> list[list[list[float]]]
             continue
         line: list[list[float]] = []
         for index in indices:
-            point_temp = stream_temps[index] if stream_temps is not None and index < len(stream_temps) else values[index % len(values)]
-            line.append([round(float(stream.points[index][axis]), 5) for axis in range(3)] + [round(point_temp, 2)])
+            idx = int(index)
+            pt = stream.points[idx]
+            if stream_temps is not None and idx < len(stream_temps):
+                point_temp = stream_temps[idx]
+            else:
+                point_temp = _sample_point_temperature(pt, mesh, values, idx)
+            line.append([round(float(pt[axis]), 5) for axis in range(3)] + [round(point_temp, 2)])
         lines.append(line)
         if len(lines) >= 150:
             break
@@ -198,14 +370,18 @@ def _polydata_lines(stream: Any, values: list[float]) -> list[list[list[float]]]
 
 def _fallback_mesh_lines(mesh: Any, values: list[float]) -> list[list[list[float]]]:
     bounds = mesh.bounds
+    z_min, z_max = float(bounds[4]), float(bounds[5])
+    z_span = max(z_max - z_min, 1e-6)
     stride = max(1, len(mesh.points) // 150)
     lines = []
     for seed_idx in range(0, len(mesh.points), stride):
         point = mesh.points[seed_idx]
-        point_temp = values[seed_idx] if seed_idx < len(values) else values[0]
         line = []
         for step in range(8):
-            line.append([round(float(point[0]), 5), round(float(point[1]), 5), round(float(point[2] + step * (bounds[5] - bounds[4]) / 20), 5), round(point_temp, 2)])
+            z_pos = min(z_max, max(z_min, float(point[2]) + step * z_span / 20.0))
+            stepped = (float(point[0]), float(point[1]), z_pos)
+            point_temp = _sample_point_temperature(stepped, mesh, values, seed_idx + step)
+            line.append([round(stepped[0], 5), round(stepped[1], 5), round(stepped[2], 5), round(point_temp, 2)])
         lines.append(line)
         if len(lines) >= 150:
             break

@@ -52,7 +52,9 @@ class HardwareConfig(BaseModel):
     # motherboard and GPU are vertical in the sandwich layout, so their
     # physical footprints are (length, thickness, height).
     cpu_position_mm: Vec3 = Field(default_factory=lambda: Vec3(x=155, y=10, z=78))
-    gpu_position_mm: Vec3 = Field(default_factory=lambda: Vec3(x=3, y=70, z=35))
+    # Rear-anchored so the 249.9 mm Palit RTX 4060 Ti bracket seats at X=308 mm
+    # flush with the S300 Pro rear expansion slot (X=310 mm).
+    gpu_position_mm: Vec3 = Field(default_factory=lambda: Vec3(x=58.1, y=70, z=35))
     # The SFX-L unit sits in the forward bay.  Keeping it below the GPU lane
     # leaves a real two-millimetre board-side gap and prevents a solid overlap.
     psu_position_mm: Vec3 = Field(default_factory=lambda: Vec3(x=5, y=2, z=85))
@@ -109,8 +111,11 @@ class SimulationSummary(BaseModel):
     case_dir: str
     mesh_mode: str | None = None
     mesh_cells: int | None = None
+    mpi_ranks: int | None = None
     iterations: int | None = None
     converged: bool | None = None
+    mass_balance_err: float | None = None
+    energy_balance_err: float | None = None
     temperature_unit: Literal["C"] = "C"
     speed_unit: Literal["m/s"] = "m/s"
 
