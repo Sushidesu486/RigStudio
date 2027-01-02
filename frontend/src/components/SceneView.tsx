@@ -219,7 +219,7 @@ function PanelFans({ length, width, height, plane }: { length: number; width: nu
     const size = index < 2 ? topFanSize : bottomFanSize
     const url = index < 2 ? '/models/noctua-nf-a12x15.glb' : '/models/noctua-nf-a9x14.glb'
     const targetThickness = index < 2 ? .015 : .014
-    return <GltfAsset key={index} url={url} position={position} fitSize={[size, size, targetThickness]} rotation={[Math.PI / 2, 0, 0]} plane={plane} />
+    return <GltfAsset key={index} url={url} position={position} fitSize={[size, size, targetThickness]} plane={plane} />
   })}</>
 }
 
